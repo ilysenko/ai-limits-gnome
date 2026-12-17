@@ -185,6 +185,35 @@ the interval up to 30 minutes, and recovers on its own.
 
 **Logs.** `journalctl -f -o cat /usr/bin/gnome-shell`
 
+## Nix flake
+
+Build the extension package from this checkout:
+
+```bash
+nix build .#default
+```
+
+The result installs under `share/gnome-shell/extensions/ai-limits@igor.lysenko`.
+Enable it through GNOME Extensions or your system configuration, for example:
+
+```nix
+{
+  inputs.ai-limits-gnome.url = "github:ilysenko/ai-limits-gnome";
+
+  # In your NixOS configuration:
+  environment.systemPackages = [ inputs.ai-limits-gnome.packages.${pkgs.system}.default ];
+  programs.dconf.profiles.user.databases = [{
+    settings."org/gnome/shell".enabled-extensions = [
+      "ai-limits@igor.lysenko"
+    ];
+  }];
+}
+```
+
+The flake exports `packages.<system>.default` and
+`packages.<system>.gnome-shell-extension-ai-limits` for `x86_64-linux` and
+`aarch64-linux`. Shell version compatibility follows `extension/metadata.json`.
+
 ## Development
 
 ```bash
