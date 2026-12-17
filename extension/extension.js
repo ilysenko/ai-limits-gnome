@@ -12,17 +12,18 @@ import {Subprocess} from './lib/subprocess.js';
 import {CodexProvider} from './lib/codex.js';
 import {ClaudeProvider} from './lib/claude.js';
 import {AntigravityProvider} from './lib/antigravity.js';
+import {OpenRouterProvider} from './lib/openrouter.js';
 import {ProviderError} from './lib/provider.js';
 import {resolveClaudeCredentialsPath, resolveCodexAuthPath} from './lib/auth.js';
-import {colorFor, formatAgo, formatClock, formatPlan, formatReset, pickPanelWindow} from './lib/model.js';
+import {colorFor, formatAgo, formatClock, formatCost, formatPlan, formatReset, pickPanelWindow} from './lib/model.js';
 
 // St.BoxLayout gained `orientation` in GNOME 48; 46 and 47 only know `vertical`.
 const VERTICAL = 'orientation' in St.BoxLayout.prototype
     ? {orientation: Clutter.Orientation.VERTICAL}
     : {vertical: true};
 
-const SERVICES = ['codex', 'claude', 'antigravity'];
-const SERVICE_TITLES = {codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity'};
+const SERVICES = ['codex', 'claude', 'antigravity', 'openrouter'];
+const SERVICE_TITLES = {codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity', openrouter: 'OpenRouter'};
 const COLORS = ['green', 'yellow', 'red'];
 const PANEL_PREFIX = 'ai-limits-';     // bright, for the dark top bar
 const POPUP_PREFIX = 'ai-limits-pct-'; // darker, readable on a light popup
@@ -37,7 +38,7 @@ const PANEL_MODE_SETTINGS = {
     claude: 'claude-panel-window',
     antigravity: 'antigravity-panel-window',
 };
-const SHOW_SETTINGS = {codex: 'show-codex', claude: 'show-claude', antigravity: 'show-antigravity'};
+const SHOW_SETTINGS = {codex: 'show-codex', claude: 'show-claude', antigravity: 'show-antigravity', openrouter: 'show-openrouter'};
 /** Services that cost too much to poll on every tick get their own minimum gap. */
 const MIN_GAP_SETTINGS = {
     claude: 'claude-refresh-interval-seconds',
@@ -85,6 +86,16 @@ class WindowRow {
         this._pct.text = `${Math.round(window.usedPct)}% used`;
         setColorClass(this._pct, POPUP_PREFIX, color);
         this._reset.text = formatReset(window, now);
+    }
+
+    updateCost(cost, total) {
+        this.actor.show();
+        const fraction = Number.isFinite(cost) && total > 0 ? Math.min(1, cost / total) : 0;
+        this._fill.style = `width: ${Math.round(TRACK_WIDTH * fraction)}px;`;
+        setColorClass(this._fill, BG_PREFIX, 'green');
+        this._pct.text = Number.isFinite(cost) ? formatCost(cost) : '--';
+        setColorClass(this._pct, POPUP_PREFIX, null);
+        this._reset.text = '';
     }
 
     destroy() {
@@ -150,6 +161,14 @@ class ServiceSection {
                 this._addExtra(group, now);
             if (groups.length === 0)
                 this._addDetail('No quota reported', 'ai-limits-note');
+        } else if (usage?.service === 'openrouter') {
+            for (const [period, title] of [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['days90', 'Last 90 days']]) {
+                const row = new WindowRow(title);
+                row.actor.add_style_class_name('ai-limits-cost-row');
+                row.updateCost(usage.costs[period], usage.costs.days90);
+                this._details.add_child(row.actor);
+                this._extraRows.push(row);
+            }
         } else if (usage) {
             for (const kind of ['session', 'weekly']) {
                 if (!usage[kind])
@@ -166,7 +185,7 @@ class ServiceSection {
         // Transient errors (rate limit, network) are not worth a red line while
         // the last good numbers are still on screen; the footer says when we retry.
         const needsUser = error && (error.kind === 'auth' || error.kind === 'file');
-        if (error && (needsUser || !usage)) {
+        if (error && (needsUser || !usage || usage.service === 'openrouter')) {
             this._message.text = error.message;
             this._message.show();
         } else {
@@ -320,8 +339,15 @@ class Indicator {
                 continue;
 
             const entry = this._state[service];
-            const pick = pickPanelWindow(entry.usage, this._settings.get_string(PANEL_MODE_SETTINGS[service]));
-            if (pick) {
+            const pick = service === 'openrouter' ? null :
+                pickPanelWindow(entry.usage, this._settings.get_string(PANEL_MODE_SETTINGS[service]));
+            if (service === 'openrouter' && entry.usage) {
+                const cost = entry.usage.costs[this._settings.get_string('openrouter-panel-period')];
+                label.text = Number.isFinite(cost) ? formatCost(cost) : (entry.error ? '?' : '--');
+                label.visible = cost !== 0 || !!entry.error;
+                label.opacity = entry.error ? STALE_OPACITY : 255;
+                setColorClass(label, PANEL_PREFIX, null);
+            } else if (pick) {
                 // Keep the last known number through transient errors, just dimmed.
                 const value = valueMode === 'used' ? pick.window.usedPct : pick.window.remainingPct;
                 label.text = `${Math.round(value)}`;
@@ -338,12 +364,16 @@ class Indicator {
         }
 
         let shown = 0;
+        let sectionsShown = 0;
         for (const service of SERVICES) {
             const visibleHere = this._panelValues[service].visible;
             this._panelSeparators[service].visible = visibleHere && shown > 0;
-            this._sections[service].dividerVisible = visibleHere && shown > 0;
             if (visibleHere)
                 shown++;
+            const sectionVisible = this._sections[service].actor.visible;
+            this._sections[service].dividerVisible = sectionVisible && sectionsShown > 0;
+            if (sectionVisible)
+                sectionsShown++;
         }
 
         this._footer.text = this._footerText(now);
@@ -419,6 +449,7 @@ export default class AiLimitsExtension extends Extension {
                 autoRefresh: () => this._settings.get_boolean('auto-refresh-tokens'),
             }),
             antigravity: new AntigravityProvider(this._subprocess),
+            openrouter: new OpenRouterProvider(this._http),
         };
 
         this._state = {updating: false, backoffUntil: 0, lastSuccess: 0};
@@ -439,7 +470,21 @@ export default class AiLimitsExtension extends Extension {
             this._settings.connect('changed::claude-refresh-interval-seconds', refetch),
             this._settings.connect('changed::antigravity-refresh-interval-seconds', refetch),
             this._settings.connect('changed::show-antigravity', refetch),
+            this._settings.connect('changed::show-openrouter', refetch),
+            this._settings.connect('changed::openrouter-key-revision', () => {
+                this._providers.openrouter.reset();
+                this._state.openrouter.usage = null;
+                this._state.openrouter.error = null;
+                rerender();
+                if (this._inflight)
+                    this._inflight.then(() => this.refresh({force: true}));
+                else
+                    refetch();
+            }),
             this._settings.connect('changed::antigravity-panel-window', rerender),
+            this._settings.connect('changed::openrouter-panel-period', rerender),
+            this._settings.connect('changed::openrouter-refresh-interval-seconds', refetch),
+            this._settings.connect('changed::openrouter-history-refresh-interval-seconds', refetch),
             this._settings.connect('changed::codex-auth-path', refetch),
             this._settings.connect('changed::claude-credentials-path', refetch),
             this._settings.connect('changed::show-codex', refetch),
@@ -518,17 +563,24 @@ export default class AiLimitsExtension extends Extension {
         this._indicator?.update(this._state);
 
         const started = Date.now();
+        const keyRevision = this._settings.get_uint('openrouter-key-revision');
         const results = await Promise.all(SERVICES.map(async service => {
             if (!this._settings?.get_boolean(SHOW_SETTINGS[service]))
                 return null;
-            // Claude rate-limits eager polling and Antigravity costs a process
-            // start, so both keep a minimum gap of their own.
+            // Services with their own interval keep a minimum gap between attempts.
             const gapSetting = MIN_GAP_SETTINGS[service];
             if (gapSetting && !force &&
                 started - this._state[service].fetchedAt < this._settings.get_int(gapSetting) * 1000)
                 return null;
             try {
-                return {service, usage: await this._providers[service].fetch()};
+                const usage = service === 'openrouter'
+                    ? await this._providers[service].fetch({
+                        force,
+                        todayInterval: this._settings.get_int('openrouter-refresh-interval-seconds'),
+                        historyInterval: this._settings.get_int('openrouter-history-refresh-interval-seconds'),
+                    })
+                    : await this._providers[service].fetch();
+                return usage ? (service === 'openrouter' ? {service, ...usage} : {service, usage}) : null;
             } catch (error) {
                 return {service, error: ProviderError.from(error)};
             }
@@ -541,12 +593,13 @@ export default class AiLimitsExtension extends Extension {
         let rateLimited = false;
         let anySuccess = false;
         for (const result of results) {
-            if (!result)
+            if (!result || (result.service === 'openrouter' &&
+                keyRevision !== this._settings.get_uint('openrouter-key-revision')))
                 continue;
             const entry = this._state[result.service];
             if (result.usage) {
                 entry.usage = result.usage;
-                entry.error = null;
+                entry.error = result.error ?? null;
                 entry.loggedError = null;
                 entry.fetchedAt = now;
                 anySuccess = true;

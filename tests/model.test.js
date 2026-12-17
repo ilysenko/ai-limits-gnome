@@ -1,12 +1,15 @@
 import GLib from 'gi://GLib';
+import {openRouterRanges} from '../extension/lib/openrouter.js';
 
 import {
     colorFor,
     formatDuration,
+    formatCost,
     formatReset,
     normalizeAntigravity,
     normalizeClaude,
     normalizeCodex,
+    normalizeOpenRouter,
     pickPanelWindow,
 } from '../extension/lib/model.js';
 
@@ -23,6 +26,30 @@ function loadFixture(name) {
     const [, contents] = GLib.file_get_contents(path);
     return JSON.parse(new TextDecoder().decode(contents));
 }
+
+const analytics = rows => ({data: {data: rows, metadata: {truncated: false}}});
+check(normalizeOpenRouter(analytics([])) === 0, 'OpenRouter zero usage');
+check(normalizeOpenRouter(loadFixture('openrouter-analytics.json')) === 2.123456, 'OpenRouter analytics usage');
+check(normalizeOpenRouter(analytics([{total_usage: 1.25}, {total_usage: 0.5}])) === 1.75, 'OpenRouter sums usage');
+const ranges = openRouterRanges(new Date('2026-03-01T12:34:56Z'));
+check(new Date(ranges.today).toISOString() === '2026-03-01T00:00:00.000Z', 'OpenRouter UTC today');
+check(new Date(ranges.week).toISOString() === '2026-02-23T00:00:00.000Z', 'OpenRouter Monday week');
+check(new Date(ranges.month).toISOString() === '2026-03-01T00:00:00.000Z', 'OpenRouter month');
+check(new Date(ranges.days90).toISOString() === '2025-12-02T00:00:00.000Z', 'OpenRouter 90 UTC days');
+for (const raw of [null, {data: {data: [], metadata: {truncated: true}}},
+    ...[undefined, null, '1', -1, NaN, Infinity].map(value => analytics([{total_usage: value}]))]) {
+    let rejected = false;
+    try {
+        normalizeOpenRouter(raw);
+    } catch (_error) {
+        rejected = true;
+    }
+    check(rejected, 'OpenRouter rejects invalid or truncated usage');
+}
+check(formatCost(0) === '$0.00', 'zero daily cost');
+check(formatCost(2.5) === '$2.50', 'daily cost in dollars');
+check(formatCost(0.0012) === '$0.0012', 'small daily cost');
+check(formatCost(0.00001) === '<$0.0001', 'tiny daily cost is not zero');
 
 // Codex Pro: only a weekly window at the top level, 5h window missing.
 const pro = normalizeCodex(loadFixture('codex-usage.json'));

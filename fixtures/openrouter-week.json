@@ -1,0 +1,15 @@
+{
+  "data": {
+    "data": [
+      {
+        "total_usage": 10.123456
+      }
+    ],
+    "metadata": {
+      "query_time_ms": 12,
+      "row_count": 1,
+      "truncated": false
+    },
+    "cachedAt": 1797518887509
+  }
+}
