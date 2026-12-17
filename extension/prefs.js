@@ -14,6 +14,7 @@ import {
 } from './lib/auth.js';
 import {formatClock, formatPlan} from './lib/model.js';
 import {findAntigravityCli} from './lib/antigravity.js';
+import {storeOpenRouterKey} from './lib/openrouter.js';
 
 const WINDOW_CHOICES = [
     ['session', '5-hour window'],
@@ -125,13 +126,54 @@ export default class AiLimitsPreferences extends ExtensionPreferences {
         panel.add(comboRow(settings, 'codex-panel-window', 'Codex number', 'Which Codex limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'claude-panel-window', 'Claude number', 'Which Claude limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'antigravity-panel-window', 'Antigravity number', 'Which Antigravity limit the panel number reflects', WINDOW_CHOICES));
+        panel.add(comboRow(settings, 'openrouter-panel-period', 'OpenRouter number', 'Cost period shown in the panel (UTC)', [
+            ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['days90', 'Last 90 days'],
+        ]));
         panel.add(comboRow(settings, 'panel-value', 'Panel value', 'The popup always shows percent used', VALUE_CHOICES));
         panel.add(switchRow(settings, 'color-thresholds', 'Color the numbers', 'Green above 50% left, yellow from 20%, red below'));
         panel.add(switchRow(settings, 'show-codex', 'Show Codex', null));
         panel.add(switchRow(settings, 'show-claude', 'Show Claude', null));
         panel.add(switchRow(settings, 'show-antigravity', 'Show Antigravity',
             'Off by default: reading Antigravity quota runs its command-line tool, which takes a few seconds'));
+        panel.add(switchRow(settings, 'show-openrouter', 'Show OpenRouter', 'Account daily cost (UTC)'));
         page.add(panel);
+
+        const openrouter = new Adw.PreferencesGroup({
+            title: 'OpenRouter',
+            description: 'Use an account-wide management key with analytics:read access. Stored in GNOME Keyring. Workspace-scoped keys show only that workspace.',
+        });
+        const key = new Adw.PasswordEntryRow({title: 'Management key'});
+        const save = new Gtk.Button({label: 'Save', valign: Gtk.Align.CENTER});
+        const clear = new Gtk.Button({label: 'Remove', valign: Gtk.Align.CENTER});
+        const status = new Adw.ActionRow({title: 'Save or remove the key in GNOME Keyring'});
+        const changeKey = async value => {
+            save.sensitive = false;
+            clear.sensitive = false;
+            try {
+                await storeOpenRouterKey(value);
+                key.text = '';
+                status.title = value ? 'API key saved' : 'API key removed';
+                settings.set_uint('openrouter-key-revision', (settings.get_uint('openrouter-key-revision') + 1) >>> 0);
+            } catch (_error) {
+                status.title = 'Keyring operation failed. Check libsecret and unlock GNOME Keyring.';
+            } finally {
+                save.sensitive = true;
+                clear.sensitive = true;
+            }
+        };
+        save.connect('clicked', () => {
+            const value = key.text.trim();
+            if (value)
+                changeKey(value);
+            else
+                status.title = 'Enter an API key to save it.';
+        });
+        clear.connect('clicked', () => changeKey(''));
+        key.add_suffix(save);
+        key.add_suffix(clear);
+        openrouter.add(key);
+        openrouter.add(status);
+        page.add(openrouter);
 
         const refresh = new Adw.PreferencesGroup({title: 'Refresh'});
         const interval = new Adw.SpinRow({
@@ -155,6 +197,20 @@ export default class AiLimitsPreferences extends ExtensionPreferences {
         });
         settings.bind('antigravity-refresh-interval-seconds', antigravityInterval, 'value', Gio.SettingsBindFlags.DEFAULT);
         refresh.add(antigravityInterval);
+        const openrouterInterval = new Adw.SpinRow({
+            title: 'OpenRouter today refresh interval',
+            subtitle: 'Minimum seconds between today cost requests. "Refresh now" bypasses both OpenRouter intervals.',
+            adjustment: new Gtk.Adjustment({lower: 60, upper: 3600, step_increment: 30, page_increment: 300}),
+        });
+        settings.bind('openrouter-refresh-interval-seconds', openrouterInterval, 'value', Gio.SettingsBindFlags.DEFAULT);
+        refresh.add(openrouterInterval);
+        const openrouterHistoryInterval = new Adw.SpinRow({
+            title: 'OpenRouter history refresh interval',
+            subtitle: 'Minimum seconds between week, month and 90-day cost requests.',
+            adjustment: new Gtk.Adjustment({lower: 60, upper: 86400, step_increment: 60, page_increment: 3600}),
+        });
+        settings.bind('openrouter-history-refresh-interval-seconds', openrouterHistoryInterval, 'value', Gio.SettingsBindFlags.DEFAULT);
+        refresh.add(openrouterHistoryInterval);
         refresh.add(switchRow(settings, 'auto-refresh-tokens', 'Refresh expired tokens',
             'Exchange the stored refresh token for a new access token and write it back to the login file, like the CLIs do'));
         page.add(refresh);

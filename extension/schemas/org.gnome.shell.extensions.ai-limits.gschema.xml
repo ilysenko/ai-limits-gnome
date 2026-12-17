@@ -14,6 +14,18 @@
       <summary>Minimum seconds between Claude requests</summary>
       <description>The Claude usage endpoint rate-limits frequent polling, so Claude is asked at most this often. "Refresh now" always asks immediately.</description>
     </key>
+    <key name="openrouter-refresh-interval-seconds" type="i">
+      <range min="60" max="3600"/>
+      <default>180</default>
+      <summary>Minimum seconds between OpenRouter requests</summary>
+      <description>OpenRouter is asked at most this often. "Refresh now" always asks immediately.</description>
+    </key>
+    <key name="openrouter-history-refresh-interval-seconds" type="i">
+      <range min="60" max="86400"/>
+      <default>3600</default>
+      <summary>Minimum seconds between OpenRouter historical requests</summary>
+      <description>Refresh the week, month and 90-day costs at most this often. "Refresh now" always asks immediately.</description>
+    </key>
     <key name="antigravity-refresh-interval-seconds" type="i">
       <range min="60" max="3600"/>
       <default>300</default>
@@ -63,6 +75,24 @@
       <default>'remaining'</default>
       <summary>Panel value</summary>
       <description>Whether the panel numbers show the percentage that is left or the percentage that is used. The popup always shows percent used.</description>
+    </key>
+    <key name="openrouter-panel-period" type="s">
+      <choices>
+        <choice value="today"/>
+        <choice value="week"/>
+        <choice value="month"/>
+        <choice value="days90"/>
+      </choices>
+      <default>'today'</default>
+      <summary>OpenRouter cost shown in the panel</summary>
+    </key>
+    <key name="show-openrouter" type="b">
+      <default>false</default>
+      <summary>Show OpenRouter daily cost</summary>
+    </key>
+    <key name="openrouter-key-revision" type="u">
+      <default>0</default>
+      <summary>OpenRouter key change counter</summary>
     </key>
     <key name="show-codex" type="b">
       <default>true</default>

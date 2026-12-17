@@ -4,6 +4,13 @@ const SESSION_MAX_SECONDS = 24 * 3600;
 const FIVE_HOURS = 5 * 3600;
 const ONE_WEEK = 7 * 24 * 3600;
 
+/** Daily OpenRouter spend, including small non-zero amounts. */
+export function formatCost(value) {
+    if (value > 0 && value < 0.0001)
+        return '<$0.0001';
+    return `$${value.toFixed(value > 0 && value < 0.01 ? 4 : 2)}`;
+}
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const asNumber = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const asText = value => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -24,6 +31,22 @@ function makeWindow(usedPercent, resetsAtMs, windowSeconds) {
         resetsAt: asNumber(resetsAtMs),
         windowSeconds: asNumber(windowSeconds),
     };
+}
+
+/* ---------- OpenRouter (openrouter.ai/api/v1/analytics/query) ---------- */
+
+export function normalizeOpenRouter(raw) {
+    const rows = raw?.data?.data;
+    if (!Array.isArray(rows) || raw?.data?.metadata?.truncated !== false)
+        throw new Error('OpenRouter returned invalid daily usage.');
+    let dailyCost = 0;
+    for (const row of rows) {
+        const value = asNumber(row?.total_usage);
+        if (value === null || value < 0 || !Number.isFinite(dailyCost + value))
+            throw new Error('OpenRouter returned invalid daily usage.');
+        dailyCost += value;
+    }
+    return dailyCost;
 }
 
 /* ---------- Codex (chatgpt.com/backend-api/wham/usage) ---------- */

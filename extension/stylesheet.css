@@ -54,6 +54,10 @@
     min-width: 52px;
 }
 
+.ai-limits-cost-row .ai-limits-row-name {
+    min-width: 90px;
+}
+
 .ai-limits-track {
     width: 110px;
     height: 7px;

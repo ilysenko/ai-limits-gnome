@@ -17,7 +17,10 @@ No extra sign-in and no accounts: the extension reads the login files that the
 endpoints those tools use for their own `/status` and `/usage` commands.
 **Antigravity** keeps its token in the system keyring instead of a file, so its
 quota is read by running the `agy` CLI you already signed in to.
-Nothing is sent anywhere else.
+Optional **OpenRouter** daily account cost uses a management key saved in GNOME Keyring;
+requests go to OpenRouter. Its panel value is dollars, not a percentage. The day
+uses UTC: today, week to date (Monday start), month to date, and the last 90
+calendar days including today. Analytics may be delayed.
 
 ## Requirements
 
@@ -27,6 +30,7 @@ Nothing is sent anywhere else.
 | Codex | [Codex CLI](https://github.com/openai/codex) signed in with a ChatGPT account (`codex login`). Codex Desktop uses the same login file. |
 | Claude | [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in with a Claude subscription (`claude auth login`). |
 | Antigravity | Optional, off by default. [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) (`agy`) signed in with a Google account. |
+| OpenRouter | Optional. [OpenRouter management key](https://openrouter.ai/docs/guides/overview/auth/management-api-keys) with analytics access. |
 
 You need at least one of them. A service that is not signed in shows `!` in
 the panel and an explanation in the popup; you can also hide it in the settings.
@@ -125,6 +129,9 @@ CLAUDE_CONFIG_DIR=$HOME/.claude-work claude auth login
 | Refresh interval | Seconds between automatic updates (default 60). Opening the popup always fetches fresh data. |
 | Claude refresh interval | Claude's usage endpoint rate-limits frequent polling, so Claude is asked at most this often (default 180). *Refresh now* always asks immediately. |
 | Antigravity refresh interval | Reading Antigravity quota starts its command-line tool, which takes a few seconds, so it is asked at most this often (default 300). |
+| OpenRouter number | Which cost period appears in the panel; the popup shows all four. |
+| OpenRouter today refresh interval | Today refresh spacing (default 180s). |
+| OpenRouter history refresh interval | Week, month and 90-day refresh spacing (default 3600s). Failed queries retry using today interval. *Refresh now* bypasses both. |
 | Antigravity CLI | Shows where `agy` was found: `~/.local/bin/agy`, then `agy` on PATH. |
 | Refresh expired tokens | See below. |
 | Login files | Custom paths, see above. |
@@ -164,9 +171,9 @@ caps and similar) are listed under the main windows.
 
 ## Privacy
 
-- Usage requests go only to `chatgpt.com` and `api.anthropic.com`, using your own tokens.
+- Usage requests go to `chatgpt.com`, `api.anthropic.com`, and, if enabled, `openrouter.ai`, using your own credentials.
 - Antigravity, when enabled, runs the `agy` binary you installed; nothing else is executed.
-- The extension keeps no copy of the tokens outside the login files.
+- Codex and Claude tokens remain in their login files. The OpenRouter management key is stored in the system keyring.
 - Nothing is logged except error messages.
 
 ## Troubleshooting
