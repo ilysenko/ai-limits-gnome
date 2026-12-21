@@ -2,7 +2,7 @@ UUID    := ai-limits@igor.lysenko
 EXT_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 SRC     := $(CURDIR)/extension
 
-.PHONY: schemas install uninstall enable disable pack test logs nested prefs
+.PHONY: schemas install uninstall enable disable pack test lint check logs nested prefs
 
 schemas:
 	glib-compile-schemas --strict $(SRC)/schemas
@@ -38,6 +38,14 @@ pack:
 
 test:
 	@for t in tests/*.test.js; do gjs -m $$t || exit 1; done
+
+# ESLint 9 with the flat config in eslint.config.js; npx fetches it, nothing is added to the tree.
+lint:
+	npx --yes eslint@9.39.1 extension tests
+
+# Everything CI runs.
+check: test lint
+	glib-compile-schemas --strict --dry-run $(SRC)/schemas
 
 logs:
 	journalctl -f -o cat /usr/bin/gnome-shell

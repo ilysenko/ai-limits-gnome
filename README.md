@@ -216,6 +216,8 @@ in, or turn *Show Antigravity* off.
 
 ```bash
 make test       # unit tests (gjs)
+make lint       # ESLint 9 (fetched by npx)
+make check      # tests, lint and schema — what CI runs
 make install    # symlink into the user extensions directory
 make enable     # enable in the running session (after a re-login)
 make reload     # hot-swap the running extension; needs Looking Glass "Unsafe Mode"
