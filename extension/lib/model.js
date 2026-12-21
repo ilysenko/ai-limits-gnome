@@ -114,23 +114,31 @@ function claudeWindow(raw, windowSeconds) {
     return makeWindow(raw.utilization, Number.isNaN(resetsAt) ? null : resetsAt, windowSeconds);
 }
 
+/**
+ * Model-specific limits come in two shapes: the older `seven_day_opus` /
+ * `seven_day_sonnet` fields and the newer `limits[]` list, whose entries name
+ * their model in `scope.model.display_name` (the plan-wide entries have
+ * `scope: null` and duplicate `five_hour` / `seven_day`). The server can fill
+ * both for the same limit, so the older fields are only used when the list
+ * names no model at all; otherwise the same cap would be listed twice.
+ */
 export function normalizeClaude(raw, {plan = null} = {}) {
     const extra = [];
 
-    const modelWeekly = [['seven_day_opus', 'Opus'], ['seven_day_sonnet', 'Sonnet']];
-    for (const [key, label] of modelWeekly) {
-        const weekly = claudeWindow(raw?.[key], ONE_WEEK);
-        if (weekly)
-            extra.push({label, session: null, weekly});
+    const limits = (Array.isArray(raw?.limits) ? raw.limits : [])
+        .filter(entry => isObject(entry) && asText(entry.scope?.model?.display_name));
+
+    if (limits.length === 0) {
+        const modelWeekly = [['seven_day_opus', 'Opus'], ['seven_day_sonnet', 'Sonnet']];
+        for (const [key, label] of modelWeekly) {
+            const weekly = claudeWindow(raw?.[key], ONE_WEEK);
+            if (weekly)
+                extra.push({label, session: null, weekly});
+        }
     }
 
-    const limits = Array.isArray(raw?.limits) ? raw.limits : [];
     for (const entry of limits) {
-        if (!isObject(entry))
-            continue;
-        const label = entry.scope?.model?.display_name;
-        if (typeof label !== 'string')
-            continue;
+        const label = asText(entry.scope.model.display_name);
         const isSession = entry.group === 'session';
         const window = makeWindow(entry.percent,
             typeof entry.resets_at === 'string' ? Date.parse(entry.resets_at) : null,

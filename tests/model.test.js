@@ -1,7 +1,6 @@
-import GLib from 'gi://GLib';
-
 import {
     colorFor,
+    formatAgo,
     formatDuration,
     formatReset,
     normalizeAntigravity,
@@ -9,20 +8,7 @@ import {
     normalizeCodex,
     pickPanelWindow,
 } from '../extension/lib/model.js';
-
-let failures = 0;
-function check(condition, message) {
-    if (!condition) {
-        failures++;
-        printerr(`FAIL: ${message}`);
-    }
-}
-
-function loadFixture(name) {
-    const path = GLib.build_filenamev([GLib.path_get_dirname(import.meta.url.replace('file://', '')), '..', 'fixtures', name]);
-    const [, contents] = GLib.file_get_contents(path);
-    return JSON.parse(new TextDecoder().decode(contents));
-}
+import {check, finish, loadFixture} from './harness.js';
 
 // Codex Pro: only a weekly window at the top level, 5h window missing.
 const pro = normalizeCodex(loadFixture('codex-usage.json'));
@@ -53,9 +39,19 @@ check(claude.plan === 'max', 'claude plan from credentials');
 check(claude.session?.usedPct === 41 && claude.session.remainingPct === 59, 'claude five_hour');
 check(claude.session.resetsAt === Date.parse('2026-09-05T18:00:00+00:00'), 'claude resets_at parsed');
 check(claude.weekly?.usedPct === 18, 'claude seven_day');
-check(claude.extra.length === 2, 'claude extra: opus + scoped limit');
-check(claude.extra[0].label === 'Opus' && claude.extra[0].weekly.usedPct === 5, 'claude opus weekly');
-check(claude.extra[1].label === 'Opus 5' && claude.extra[1].weekly.usedPct === 12, 'claude scoped limit');
+// The fixture fills both the old seven_day_opus field and a model-scoped
+// limits[] entry: only the scoped one is listed, not the same cap twice.
+check(claude.extra.length === 1, 'claude extra: the scoped limit replaces seven_day_opus');
+check(claude.extra[0].label === 'Opus 5' && claude.extra[0].weekly.usedPct === 12, 'claude scoped limit');
+const legacy = normalizeClaude({seven_day_opus: {utilization: 5}, limits: [{group: 'weekly', percent: 9, scope: null}]});
+check(legacy.extra.length === 1 && legacy.extra[0].label === 'Opus' && legacy.extra[0].weekly.usedPct === 5,
+    'claude seven_day_opus still used when limits[] names no model');
+
+// The answer as the server sent it in December 2026: limits[] repeats the
+// plan-wide windows with scope null, which must not turn into extra rows.
+const current = normalizeClaude(loadFixture('claude-usage-2026-12.json'));
+check(current.session?.usedPct === 4 && current.weekly?.usedPct === 19, 'claude current format windows');
+check(current.extra.length === 0, 'claude plan-wide limits[] entries are not listed again');
 
 // Antigravity: quota comes as "fraction left", grouped by model family.
 const agy = normalizeAntigravity(loadFixture('antigravity-usage.json'));
@@ -96,8 +92,6 @@ check(formatReset({resetsAt: now - 1000}, now) === 'reset pending', 'past reset'
 check(formatReset({resetsAt: now + 3_600_000}, now).startsWith('resets in 1h 0m ('), 'future reset');
 check(formatReset({resetsAt: null}, now) === '', 'no reset');
 
-if (failures > 0) {
-    printerr(`${failures} check(s) failed`);
-    imports.system.exit(1);
-}
-print('model.test.js: all checks passed');
+check(formatAgo(0) === 'never' && formatAgo(now - 1000, now) === 'just now' && formatAgo(now - 120_000, now) === '2m ago', 'formatAgo');
+
+finish('model.test.js');

@@ -13,7 +13,9 @@ const DEFAULT_SCOPES = ['user:inference', 'user:profile'];
 const BETA_HEADER = 'oauth-2025-04-20';
 // Both endpoints are gated on Claude Code's own user agent: with anything else
 // the usage endpoint falls into a much stricter rate-limit bucket and the token
-// endpoint answers 429 outright.
+// endpoint answers 429 outright. This is the one place the extension presents
+// itself as Claude Code; the README says so. If Anthropic ever checks the
+// version, this string is what needs updating.
 const USER_AGENT = 'claude-cli/2.1.259 (external, cli)';
 
 /** Claude usage through the Claude Code login (.credentials.json). */
@@ -48,12 +50,12 @@ export class ClaudeProvider {
         let response = await this._request(auth);
 
         if (response.status === 401 && autoRefresh) {
-            auth = await this._refresher.forceRefresh(path);
+            auth = await this._refresher.forceRefresh(path, auth.accessToken);
             response = await this._request(auth);
         }
 
         ProviderError.throwIfFailed(response, 'Claude', 'claude');
-        return normalizeClaude(response.json(), {plan: auth.plan});
+        return normalizeClaude(ProviderError.readJson(response, 'Claude'), {plan: auth.plan});
     }
 
     _request(auth) {
@@ -94,6 +96,8 @@ export class ClaudeProvider {
             return tokens;
         }
 
+        if (lastStatus === 429)
+            throw new ProviderError('Claude is rate limiting token refresh (HTTP 429).', 'ratelimit');
         throw new AuthError(`Claude token refresh failed (HTTP ${lastStatus}). Run \`claude\` to sign in again.`);
     }
 }

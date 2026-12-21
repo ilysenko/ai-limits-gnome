@@ -5,7 +5,7 @@ SRC     := $(CURDIR)/extension
 .PHONY: schemas install uninstall enable disable pack test logs nested prefs
 
 schemas:
-	glib-compile-schemas $(SRC)/schemas
+	glib-compile-schemas --strict $(SRC)/schemas
 
 # Symlink the source tree into the user extension directory (for development).
 install: schemas
@@ -37,15 +37,16 @@ pack:
 	@ls -l dist/$(UUID).shell-extension.zip
 
 test:
-	gjs -m tests/model.test.js
-	gjs -m tests/auth.test.js
+	@for t in tests/*.test.js; do gjs -m $$t || exit 1; done
 
 logs:
 	journalctl -f -o cat /usr/bin/gnome-shell
 
 # Run a nested GNOME Shell for quick manual testing without logging out.
+# GNOME 49 replaced --nested with --devkit (needs the mutter devkit package).
 nested:
-	MUTTER_DEBUG_DUMMY_MODE_SPECS=1600x900 dbus-run-session -- gnome-shell --nested --wayland
+	@if gnome-shell --help 2>&1 | grep -q -- --devkit; then flag=--devkit; else flag=--nested; fi; \
+	MUTTER_DEBUG_DUMMY_MODE_SPECS=1600x900 dbus-run-session -- gnome-shell $$flag --wayland
 
 # Copy the current source into a fresh directory and print a Looking Glass
 # command that swaps the running extension for it without logging out.
