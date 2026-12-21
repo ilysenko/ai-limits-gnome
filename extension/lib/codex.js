@@ -38,12 +38,12 @@ export class CodexProvider {
         let response = await this._request(auth);
 
         if (response.status === 401 && autoRefresh) {
-            auth = await this._refresher.forceRefresh(path);
+            auth = await this._refresher.forceRefresh(path, auth.accessToken);
             response = await this._request(auth);
         }
 
         ProviderError.throwIfFailed(response, 'Codex', 'codex login');
-        return normalizeCodex(response.json(), {plan: auth.plan});
+        return normalizeCodex(ProviderError.readJson(response, 'Codex'), {plan: auth.plan});
     }
 
     _request(auth) {

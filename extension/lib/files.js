@@ -1,8 +1,18 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+
 Gio._promisify(Gio.File.prototype, 'load_contents_async', 'load_contents_finish');
 Gio._promisify(Gio.File.prototype, 'replace_contents_bytes_async', 'replace_contents_finish');
+Gio._promisify(Gio.File.prototype, 'set_attributes_async', 'set_attributes_finish');
+
+/** A login file that is missing, unreadable or not JSON. */
+export class FileError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'FileError';
+    }
+}
 
 /** Expand a leading "~" and $VAR / ${VAR} references. */
 export function expandPath(value) {
@@ -27,14 +37,14 @@ export async function readJson(path) {
     try {
         [contents] = await Gio.File.new_for_path(path).load_contents_async(null);
     } catch (error) {
-        throw new Error(`Cannot read ${path}: ${error.message}`);
+        throw new FileError(`Cannot read ${path}: ${error.message}`);
     }
 
     const text = new TextDecoder().decode(contents);
     try {
         return {data: JSON.parse(text), pretty: text.includes('\n')};
     } catch (error) {
-        throw new Error(`${path} is not valid JSON`);
+        throw new FileError(`${path} is not valid JSON`);
     }
 }
 
@@ -48,5 +58,5 @@ export async function writeJsonPrivate(path, data, pretty) {
 
     const info = new Gio.FileInfo();
     info.set_attribute_uint32('unix::mode', 0o600);
-    file.set_attributes_from_info(info, Gio.FileQueryInfoFlags.NONE, null);
+    await file.set_attributes_async(info, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, null);
 }

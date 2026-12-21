@@ -3,20 +3,8 @@ import GLib from 'gi://GLib';
 import {isExpired, jwtExpiryMs, parseClaudeCredentials, parseCodexAuth, resolveCodexAuthPath} from '../extension/lib/auth.js';
 import {expandPath} from '../extension/lib/files.js';
 import {TokenRefresher} from '../extension/lib/provider.js';
+import {check, fakeJwt, finish, run} from './harness.js';
 
-let failures = 0;
-function check(condition, message) {
-    if (!condition) {
-        failures++;
-        printerr(`FAIL: ${message}`);
-    }
-}
-
-function fakeJwt(exp) {
-    const encode = obj => GLib.base64_encode(new TextEncoder().encode(JSON.stringify(obj)))
-        .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-    return `${encode({alg: 'none'})}.${encode({exp})}.sig`;
-}
 
 const home = GLib.get_home_dir();
 check(expandPath('~/x') === `${home}/x`, 'tilde expansion');
@@ -81,15 +69,5 @@ async function refresherScenario() {
     check(denied, 'expired token without auto refresh throws');
 }
 
-const loop = new GLib.MainLoop(null, false);
-refresherScenario().catch(e => {
-    failures++;
-    printerr(`FAIL: refresher scenario threw ${e}`);
-}).finally(() => loop.quit());
-loop.run();
-
-if (failures > 0) {
-    printerr(`${failures} check(s) failed`);
-    imports.system.exit(1);
-}
-print('auth.test.js: all checks passed');
+run(refresherScenario);
+finish('auth.test.js');

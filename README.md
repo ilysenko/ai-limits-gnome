@@ -28,8 +28,10 @@ Nothing is sent anywhere else.
 | Claude | [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in with a Claude subscription (`claude auth login`). |
 | Antigravity | Optional, off by default. [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) (`agy`) signed in with a Google account. |
 
-You need at least one of them. A service that is not signed in shows `!` in
-the panel and an explanation in the popup; you can also hide it in the settings.
+You need at least one of them. A service that needs you (not signed in, login
+file missing) shows `?` in the panel and an explanation in the popup; one that
+will sort itself out (rate limited, offline) shows `…` or keeps its last
+numbers, dimmed. You can also hide a service in the settings.
 
 Only ChatGPT / Claude **subscriptions** have usage windows. API-key logins have
 no limits to show and are not supported.
@@ -138,8 +140,15 @@ token for a new one and writes the result back to the login file, atomically and
 with owner-only permissions. Refresh tokens are single use, so writing them back
 is what keeps the CLI working afterwards.
 
+The CLI may refresh the same file at the same moment, so the extension reads
+the file again right before and right after the exchange. If the CLI has
+already stored a newer token, that one is used and nothing is written;
+otherwise the new tokens are written onto the file as it is *now*, so anything
+the CLI changed in the meantime is kept. A token the server refuses (HTTP 401)
+is exchanged once and the request retried once.
+
 If you would rather the CLIs own their files, turn off **Refresh expired
-tokens**. The panel then shows `!` for that service until you run the CLI once.
+tokens**. The panel then shows `?` for that service until you run the CLI once.
 
 ## Where the numbers come from
 
@@ -157,6 +166,13 @@ you turn it on.
 They are not publicly documented. A format change on the server side shows up as
 an error line in the popup, not a crash.
 
+Claude's endpoints only answer normally to Claude Code's own user agent: with
+any other one the usage endpoint puts the client in a much stricter rate-limit
+bucket and the token endpoint refuses outright. So the Claude requests carry
+`User-Agent: claude-cli/…` (see `extension/lib/claude.js`). That is the one
+place the extension presents itself as another program, and the string that
+needs updating if Anthropic ever starts checking the version.
+
 Some ChatGPT plans have no 5-hour window on the main Codex limit and report only
 a weekly one. In that case the panel falls back to the weekly window and the
 popup says so. Model-specific limits (Codex Spark, Claude Opus / Sonnet weekly
@@ -165,23 +181,34 @@ caps and similar) are listed under the main windows.
 ## Privacy
 
 - Usage requests go only to `chatgpt.com` and `api.anthropic.com`, using your own tokens.
+- Token refresh, when on, goes to `auth.openai.com` (Codex) and `platform.claude.com`,
+  falling back to `console.anthropic.com` (Claude) — the same token endpoints the CLIs use.
 - Antigravity, when enabled, runs the `agy` binary you installed; nothing else is executed.
 - The extension keeps no copy of the tokens outside the login files.
 - Nothing is logged except error messages.
 
 ## Troubleshooting
 
-**`!` in the panel.** Open the popup; the error line under the service says
-what is wrong (file not found, not signed in, token expired and refresh off,
-rate limited). `claude auth status` / `codex login status` show the CLI side.
+**`?` in the panel.** Open the popup; the error line under the service says
+what is wrong (file not found, not signed in, token expired and refresh off).
+`claude auth status` / `codex login status` show the CLI side.
+
+**`…` in the panel.** The service is loading, rate limited or unreachable; it
+recovers on its own. The popup footer says when it is asked again.
 
 **Numbers do not match what I see on the website.** The extension reports the
 account the CLI is signed in with. If the CLI is signed in to a different
 account, sign in again or use a separate profile (see *Login files in other
 locations*).
 
-**Rate limited (HTTP 429).** The extension backs off automatically, doubling
-the interval up to 30 minutes, and recovers on its own.
+**Rate limited (HTTP 429) or server errors (HTTP 5xx).** The extension backs
+off for that service only, doubling its interval up to 30 minutes, and recovers
+on its own. The other services keep updating as usual.
+
+**A browser opens a Google sign-in page.** That is the Antigravity CLI asking to
+sign in: when it finds no token in the keyring (signed out, or the keyring is
+locked) it starts its sign-in flow even in print mode. Run `agy` once and sign
+in, or turn *Show Antigravity* off.
 
 **Logs.** `journalctl -f -o cat /usr/bin/gnome-shell`
 
@@ -189,6 +216,8 @@ the interval up to 30 minutes, and recovers on its own.
 
 ```bash
 make test       # unit tests (gjs)
+make lint       # ESLint 9 (fetched by npx)
+make check      # tests, lint and schema — what CI runs
 make install    # symlink into the user extensions directory
 make enable     # enable in the running session (after a re-login)
 make reload     # hot-swap the running extension; needs Looking Glass "Unsafe Mode"
@@ -211,6 +240,7 @@ extension/            what gets packaged
   lib/antigravity.js  Antigravity CLI → usage
   lib/subprocess.js   async helper commands with a deadline
   lib/provider.js     shared error handling and token refresh
+  lib/schedule.js     per-service refresh timing and backoff (pure functions)
   lib/model.js        response parsing and formatting (pure functions)
   lib/http.js         fetch on top of libsoup 3
   lib/files.js        JSON read / atomic private write

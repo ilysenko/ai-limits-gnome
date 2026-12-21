@@ -14,6 +14,7 @@ import {ClaudeProvider} from './lib/claude.js';
 import {AntigravityProvider} from './lib/antigravity.js';
 import {ProviderError} from './lib/provider.js';
 import {resolveClaudeCredentialsPath, resolveCodexAuthPath} from './lib/auth.js';
+import {newServiceState, recordResult, shouldFetch} from './lib/schedule.js';
 import {colorFor, formatAgo, formatClock, formatPlan, formatReset, pickPanelWindow} from './lib/model.js';
 
 // St.BoxLayout gained `orientation` in GNOME 48; 46 and 47 only know `vertical`.
@@ -27,10 +28,8 @@ const COLORS = ['green', 'yellow', 'red'];
 const PANEL_PREFIX = 'ai-limits-';     // bright, for the dark top bar
 const POPUP_PREFIX = 'ai-limits-pct-'; // darker, readable on a light popup
 const BG_PREFIX = 'ai-limits-bg-';
-const TRACK_WIDTH = 110; // keep in sync with .ai-limits-track in stylesheet.css
 const MIN_MANUAL_GAP_MS = 5000;
 const STALE_OPACITY = 150;
-const MAX_BACKOFF_SECONDS = 1800;
 const WINDOW_TITLES = {session: '5-hour', weekly: 'Weekly'};
 const PANEL_MODE_SETTINGS = {
     codex: 'codex-panel-window',
@@ -43,8 +42,6 @@ const MIN_GAP_SETTINGS = {
     claude: 'claude-refresh-interval-seconds',
     antigravity: 'antigravity-refresh-interval-seconds',
 };
-/** Only a remote service can rate-limit us; a failing local tool must not slow the others down. */
-const BACKOFF_SERVICES = new Set(['codex', 'claude']);
 
 function setColorClass(actor, prefix, color) {
     for (const name of COLORS)
@@ -59,9 +56,15 @@ class WindowRow {
         this.actor = new St.BoxLayout({style_class: 'ai-limits-row', x_expand: true});
 
         this._name = new St.Label({text: title, style_class: 'ai-limits-row-name', y_align: Clutter.ActorAlign.CENTER});
+        // The fill is sized from the track's laid-out width, so the stylesheet
+        // alone decides how wide the bar is. The allocation box is read rather
+        // than `width`: while the popup is closed `width` falls back to the
+        // preferred width (0) and the bars would come out empty.
         this._track = new St.Widget({style_class: 'ai-limits-track', y_align: Clutter.ActorAlign.CENTER});
         this._fill = new St.Widget({style_class: 'ai-limits-fill'});
         this._track.add_child(this._fill);
+        this._usedPct = 0;
+        this._track.connect('notify::allocation', () => this._sizeFill());
         this._pct = new St.Label({style_class: 'ai-limits-row-pct', y_align: Clutter.ActorAlign.CENTER});
         this._reset = new St.Label({style_class: 'ai-limits-row-reset', y_align: Clutter.ActorAlign.CENTER});
 
@@ -80,11 +83,21 @@ class WindowRow {
         this.actor.show();
 
         const color = colorFor(window.remainingPct);
-        this._fill.style = `width: ${Math.round(TRACK_WIDTH * window.usedPct / 100)}px;`;
+        this._usedPct = window.usedPct;
+        this._sizeFill();
         setColorClass(this._fill, BG_PREFIX, color);
         this._pct.text = `${Math.round(window.usedPct)}% used`;
         setColorClass(this._pct, POPUP_PREFIX, color);
         this._reset.text = formatReset(window, now);
+    }
+
+    _sizeFill() {
+        if (!this._fill)
+            return;
+        const trackWidth = this._track.get_allocation_box().get_width();
+        const width = Math.round(trackWidth * this._usedPct / 100);
+        this._fill.width = width;
+        this._fill.visible = width > 0;
     }
 
     destroy() {
@@ -165,8 +178,8 @@ class ServiceSection {
 
         // Transient errors (rate limit, network) are not worth a red line while
         // the last good numbers are still on screen; the footer says when we retry.
-        const needsUser = error && (error.kind === 'auth' || error.kind === 'file');
-        if (error && (needsUser || !usage)) {
+        // A permanent error (HTTP 404, an unreadable answer) is shown too: it will not go away on retry.
+        if (error && (error.needsUser || error.kind === 'http' || !usage)) {
             this._message.text = error.message;
             this._message.show();
         } else {
@@ -321,6 +334,7 @@ class Indicator {
 
             const entry = this._state[service];
             const pick = pickPanelWindow(entry.usage, this._settings.get_string(PANEL_MODE_SETTINGS[service]));
+            const needsUser = entry.error?.needsUser ?? false;
             if (pick) {
                 // Keep the last known number through transient errors, just dimmed.
                 const value = valueMode === 'used' ? pick.window.usedPct : pick.window.remainingPct;
@@ -329,8 +343,7 @@ class Indicator {
                 setColorClass(label, PANEL_PREFIX, colors ? colorFor(pick.window.remainingPct) : null);
             } else {
                 // '?' needs the user (sign in, fix the path); '…' will sort itself out (rate limit, network).
-                const needsUser = entry.error && (entry.error.kind === 'auth' || entry.error.kind === 'file');
-                label.text = entry.error ? (needsUser ? '?' : '…') : '--';
+                label.text = needsUser ? '?' : entry.error || entry.inflight ? '…' : '--';
                 label.opacity = 255;
                 setColorClass(label, PANEL_PREFIX, needsUser && colors ? 'red' : null);
             }
@@ -350,14 +363,22 @@ class Indicator {
     }
 
     _footerText(now) {
-        const {updating, backoffUntil, lastSuccess} = this._state;
+        const visible = SERVICES.filter(service => this._settings.get_boolean(SHOW_SETTINGS[service]));
         const parts = [];
-        if (updating)
+        if (visible.some(service => this._state[service].inflight)) {
             parts.push('Updating…');
-        else
-            parts.push(`Updated ${formatAgo(lastSuccess, now)}`);
-        if (backoffUntil > now)
-            parts.push(`rate limited, retry at ${formatClock(backoffUntil, now)}`);
+        } else {
+            const last = Math.max(0, ...visible.map(service => this._state[service].succeededAt));
+            parts.push(`Updated ${formatAgo(last, now)}`);
+        }
+        // Each service backs off on its own; say which one waits and until when.
+        for (const service of visible) {
+            const entry = this._state[service];
+            if (entry.backoffUntil <= now)
+                continue;
+            const reason = entry.error?.kind === 'server' ? 'server trouble' : 'rate limited';
+            parts.push(`${SERVICE_TITLES[service]}: ${reason}, retry at ${formatClock(entry.backoffUntil, now)}`);
+        }
         return parts.join(' · ');
     }
 
@@ -421,18 +442,19 @@ export default class AiLimitsExtension extends Extension {
             antigravity: new AntigravityProvider(this._subprocess),
         };
 
-        this._state = {updating: false, backoffUntil: 0, lastSuccess: 0};
+        this._state = {};
         for (const service of SERVICES)
-            this._state[service] = {usage: null, error: null, loggedError: null, fetchedAt: 0};
-        this._failures = 0;
+            this._state[service] = newServiceState();
         this._timerId = 0;
-        this._inflight = null;
 
         this._indicator = new Indicator(this, this._settings);
         Main.panel.addToStatusArea(this.uuid, this._indicator.button, 0, 'right');
         this._indicator.update(this._state);
 
-        const refetch = () => this.refresh({force: true});
+        const refetch = () => {
+            this._indicator?.update(this._state); // hide or show a service right away
+            this.refresh({force: true});
+        };
         const rerender = () => this._indicator?.update(this._state);
         this._settingsIds = [
             this._settings.connect('changed::refresh-interval-seconds', () => this._schedule()),
@@ -442,6 +464,7 @@ export default class AiLimitsExtension extends Extension {
             this._settings.connect('changed::antigravity-panel-window', rerender),
             this._settings.connect('changed::codex-auth-path', refetch),
             this._settings.connect('changed::claude-credentials-path', refetch),
+            this._settings.connect('changed::auto-refresh-tokens', refetch),
             this._settings.connect('changed::show-codex', refetch),
             this._settings.connect('changed::show-claude', refetch),
             this._settings.connect('changed::codex-panel-window', rerender),
@@ -479,106 +502,71 @@ export default class AiLimitsExtension extends Extension {
         if (this._timerId)
             GLib.source_remove(this._timerId);
 
-        this._timerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._intervalSeconds(), () => {
-            this._timerId = 0;
-            this.refresh();
-            this._schedule();
-            return GLib.SOURCE_REMOVE;
-        });
+        this._timerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT,
+            this._settings.get_int('refresh-interval-seconds'), () => {
+                this.refresh();
+                return GLib.SOURCE_CONTINUE;
+            });
     }
 
-    /** Configured interval, doubled for every consecutive rate-limit failure. */
-    _intervalSeconds() {
-        const seconds = this._settings.get_int('refresh-interval-seconds');
-        return Math.min(MAX_BACKOFF_SECONDS, seconds * 2 ** this._failures);
+    /** The service's normal interval: the global one, or its own minimum gap if that is longer. */
+    _baseSeconds(service) {
+        const base = this._settings.get_int('refresh-interval-seconds');
+        const gap = MIN_GAP_SETTINGS[service] ? this._settings.get_int(MIN_GAP_SETTINGS[service]) : 0;
+        return Math.max(base, gap);
     }
 
     /**
-     * Fetch usage for the visible services.
-     * manual: triggered by the user (menu opened) — skipped when data is very fresh.
-     * force: always fetch, even inside a rate-limit backoff.
+     * Ask the visible services that are due. Each one is fetched and drawn on
+     * its own, so a slow Antigravity CLI does not hold back the other numbers,
+     * and each one backs off on its own: Claude answering 429 does not slow
+     * Codex down.
+     * manual: the user opened the popup — skipped when data is very fresh.
+     * force:  "Refresh now" or a settings change — ignores gaps and backoff.
      */
     refresh({manual = false, force = false} = {}) {
-        if (!this._state || this._inflight)
+        if (!this._state)
             return;
 
         const now = Date.now();
-        if (!force && manual && now - this._state.lastSuccess < MIN_MANUAL_GAP_MS)
-            return;
-        if (!force && this._state.backoffUntil > now)
-            return;
+        if (manual && !force) {
+            const last = Math.max(...SERVICES.map(service => this._state[service].fetchedAt));
+            if (now - last < MIN_MANUAL_GAP_MS)
+                return;
+        }
 
-        this._inflight = this._fetchAll(force).finally(() => {
-            this._inflight = null;
-        });
+        for (const service of SERVICES) {
+            if (!this._settings.get_boolean(SHOW_SETTINGS[service]))
+                continue;
+            const gapSetting = MIN_GAP_SETTINGS[service];
+            const minGapMs = gapSetting ? this._settings.get_int(gapSetting) * 1000 : 0;
+            if (shouldFetch(this._state[service], {now, force, minGapMs}))
+                this._fetch(service);
+        }
     }
 
-    async _fetchAll(force) {
-        this._state.updating = true;
+    async _fetch(service) {
+        const entry = this._state[service];
+        entry.inflight = true;
         this._indicator?.update(this._state);
 
-        const started = Date.now();
-        const results = await Promise.all(SERVICES.map(async service => {
-            if (!this._settings?.get_boolean(SHOW_SETTINGS[service]))
-                return null;
-            // Claude rate-limits eager polling and Antigravity costs a process
-            // start, so both keep a minimum gap of their own.
-            const gapSetting = MIN_GAP_SETTINGS[service];
-            if (gapSetting && !force &&
-                started - this._state[service].fetchedAt < this._settings.get_int(gapSetting) * 1000)
-                return null;
-            try {
-                return {service, usage: await this._providers[service].fetch()};
-            } catch (error) {
-                return {service, error: ProviderError.from(error)};
-            }
-        }));
-
-        if (!this._state)
-            return; // disabled while the requests were in flight
-
-        const now = Date.now();
-        let rateLimited = false;
-        let anySuccess = false;
-        for (const result of results) {
-            if (!result)
-                continue;
-            const entry = this._state[result.service];
-            if (result.usage) {
-                entry.usage = result.usage;
-                entry.error = null;
-                entry.loggedError = null;
-                entry.fetchedAt = now;
-                anySuccess = true;
-            } else {
-                entry.error = result.error;
-                // Count the attempt so a service with its own gap does not retry every tick.
-                entry.fetchedAt = now;
-                const remote = BACKOFF_SERVICES.has(result.service);
-                if (remote && (result.error.kind === 'ratelimit' || result.error.kind === 'http'))
-                    rateLimited = true;
-                else if (entry.loggedError !== result.error.message)
-                    console.warn(`[AI Limits] ${result.service}: ${result.error.message}`);
-                // Log a given failure once; the popup keeps showing it either way.
-                entry.loggedError = result.error.message;
-            }
+        let result;
+        try {
+            result = {usage: await this._providers[service].fetch()};
+        } catch (error) {
+            result = {error: ProviderError.from(error)};
         }
 
-        if (anySuccess)
-            this._state.lastSuccess = now;
+        if (this._state?.[service] !== entry)
+            return; // disabled (or re-enabled) while the request was in flight
 
-        const previousFailures = this._failures;
-        if (rateLimited) {
-            this._failures = Math.min(this._failures + 1, 6);
-            this._state.backoffUntil = now + this._intervalSeconds() * 1000;
-        } else {
-            this._failures = 0;
-            this._state.backoffUntil = 0;
+        recordResult(entry, result, {now: Date.now(), baseSeconds: this._baseSeconds(service)});
+        if (result.error) {
+            // Log a given failure once; the popup keeps showing it either way.
+            if (entry.loggedError !== result.error.message)
+                console.warn(`[AI Limits] ${service}: ${result.error.message}`);
+            entry.loggedError = result.error.message;
         }
-        if (this._failures !== previousFailures)
-            this._schedule();
-
-        this._state.updating = false;
         this._indicator?.update(this._state);
     }
 }
