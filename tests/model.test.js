@@ -7,6 +7,7 @@ import {
     normalizeAntigravity,
     normalizeClaude,
     normalizeCodex,
+    panelWindows,
     pickPanelWindow,
 } from '../extension/lib/model.js';
 
@@ -84,6 +85,15 @@ check(normalizeAntigravity(null).session === null && normalizeAntigravity({}).gr
 // Empty / broken payloads do not throw.
 check(normalizeCodex(null).session === null && normalizeClaude({}).weekly === null, 'empty payloads');
 check(pickPanelWindow(normalizeCodex({}), 'session') === null, 'no windows -> null');
+
+// Panel windows: one for the single modes, a fixed [5-hour, weekly] pair for 'both'.
+const both = panelWindows(claude, 'both');
+check(both.length === 2 && both[0] === claude.session && both[1] === claude.weekly, 'both mode: 5-hour, then weekly');
+const bothPro = panelWindows(pro, 'both');
+check(bothPro.length === 2 && bothPro[0] === null && bothPro[1] === pro.weekly, 'both mode keeps the place of a missing window');
+check(panelWindows(normalizeCodex({}), 'both') === null && panelWindows(null, 'both') === null, 'both mode without windows -> null');
+check(panelWindows(claude, 'weekly').length === 1 && panelWindows(claude, 'weekly')[0] === claude.weekly, 'single mode: one window');
+check(panelWindows(null, 'session') === null, 'single mode without usage -> null');
 
 // Helpers
 check(colorFor(50) === 'green' && colorFor(49.9) === 'yellow' && colorFor(19) === 'red', 'color thresholds');

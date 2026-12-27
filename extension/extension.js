@@ -14,7 +14,7 @@ import {ClaudeProvider} from './lib/claude.js';
 import {AntigravityProvider} from './lib/antigravity.js';
 import {ProviderError} from './lib/provider.js';
 import {resolveClaudeCredentialsPath, resolveCodexAuthPath} from './lib/auth.js';
-import {colorFor, formatAgo, formatClock, formatPlan, formatReset, pickPanelWindow} from './lib/model.js';
+import {colorFor, formatAgo, formatClock, formatPlan, formatReset, panelWindows} from './lib/model.js';
 
 // St.BoxLayout gained `orientation` in GNOME 48; 46 and 47 only know `vertical`.
 const VERTICAL = 'orientation' in St.BoxLayout.prototype
@@ -23,6 +23,8 @@ const VERTICAL = 'orientation' in St.BoxLayout.prototype
 
 const SERVICES = ['codex', 'claude', 'antigravity'];
 const SERVICE_TITLES = {codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity'};
+// Shown in the panel once a service displays both of its windows.
+const PANEL_LABELS = {codex: 'Cx:', claude: 'C:', antigravity: 'A:'};
 const COLORS = ['green', 'yellow', 'red'];
 const PANEL_PREFIX = 'ai-limits-';     // bright, for the dark top bar
 const POPUP_PREFIX = 'ai-limits-pct-'; // darker, readable on a light popup
@@ -51,6 +53,58 @@ function setColorClass(actor, prefix, color) {
         actor.remove_style_class_name(prefix + name);
     if (color)
         actor.add_style_class_name(prefix + color);
+}
+
+/** One service in the panel: "41", or "C:41/18" when both windows are shown. */
+class PanelValue {
+    constructor(label) {
+        this.actor = new St.BoxLayout({style_class: 'ai-limits-panel'});
+        this._label = this._addLabel(label);
+        this._first = this._addLabel('--', 'ai-limits-panel-value');
+        this._slash = this._addLabel('/');
+        this._second = this._addLabel('', 'ai-limits-panel-value');
+        this._slash.hide();
+        this._second.hide();
+    }
+
+    set labelVisible(visible) {
+        this._label.visible = visible;
+    }
+
+    /** values: one or two of {text, color}. */
+    update(values, opacity) {
+        const [first, second] = values;
+        this._setValue(this._first, first);
+        this._slash.visible = Boolean(second);
+        this._second.visible = Boolean(second);
+        if (second)
+            this._setValue(this._second, second);
+        this.actor.opacity = opacity;
+    }
+
+    _addLabel(text, styleClass = '') {
+        const label = new St.Label({text, style_class: styleClass, y_align: Clutter.ActorAlign.CENTER});
+        this.actor.add_child(label);
+        return label;
+    }
+
+    _setValue(label, {text, color}) {
+        label.text = text;
+        setColorClass(label, PANEL_PREFIX, color);
+    }
+
+    destroy() {
+        this._label.destroy();
+        this._label = null;
+        this._first.destroy();
+        this._first = null;
+        this._slash.destroy();
+        this._slash = null;
+        this._second.destroy();
+        this._second = null;
+        this.actor.destroy();
+        this.actor = null;
+    }
 }
 
 /** One "5-hour" / "Weekly" line: name, progress bar, percent, reset time. */
@@ -244,8 +298,8 @@ class Indicator {
             this._panelSeparators[service] = separator;
             this._panelBox.add_child(separator);
 
-            this._panelValues[service] = new St.Label({text: '--', style_class: 'ai-limits-panel-value', y_align: Clutter.ActorAlign.CENTER});
-            this._panelBox.add_child(this._panelValues[service]);
+            this._panelValues[service] = new PanelValue(PANEL_LABELS[service]);
+            this._panelBox.add_child(this._panelValues[service].actor);
         }
         this.button.add_child(this._panelBox);
 
@@ -311,35 +365,43 @@ class Indicator {
         const valueMode = this._settings.get_string('panel-value');
         const colors = this._settings.get_boolean('color-thresholds');
 
+        // "41/18 / 18/69" would be unreadable, so once any service shows both
+        // windows they are all labelled and set apart by a space instead.
+        const labelled = SERVICES.some(service => this._settings.get_boolean(SHOW_SETTINGS[service]) &&
+            this._settings.get_string(PANEL_MODE_SETTINGS[service]) === 'both');
+
         for (const service of SERVICES) {
             const show = this._settings.get_boolean(SHOW_SETTINGS[service]);
-            const label = this._panelValues[service];
-            label.visible = show;
+            const panelValue = this._panelValues[service];
+            panelValue.actor.visible = show;
+            panelValue.labelVisible = labelled;
             this._sections[service].actor.visible = show;
             if (!show)
                 continue;
 
             const entry = this._state[service];
-            const pick = pickPanelWindow(entry.usage, this._settings.get_string(PANEL_MODE_SETTINGS[service]));
-            if (pick) {
+            const windows = panelWindows(entry.usage, this._settings.get_string(PANEL_MODE_SETTINGS[service]));
+            if (windows) {
                 // Keep the last known number through transient errors, just dimmed.
-                const value = valueMode === 'used' ? pick.window.usedPct : pick.window.remainingPct;
-                label.text = `${Math.round(value)}`;
-                label.opacity = entry.error ? STALE_OPACITY : 255;
-                setColorClass(label, PANEL_PREFIX, colors ? colorFor(pick.window.remainingPct) : null);
+                panelValue.update(windows.map(window => window ? {
+                    text: `${Math.round(valueMode === 'used' ? window.usedPct : window.remainingPct)}`,
+                    color: colors ? colorFor(window.remainingPct) : null,
+                } : {text: '–', color: null}), entry.error ? STALE_OPACITY : 255);
             } else {
                 // '?' needs the user (sign in, fix the path); '…' will sort itself out (rate limit, network).
                 const needsUser = entry.error && (entry.error.kind === 'auth' || entry.error.kind === 'file');
-                label.text = entry.error ? (needsUser ? '?' : '…') : '--';
-                label.opacity = 255;
-                setColorClass(label, PANEL_PREFIX, needsUser && colors ? 'red' : null);
+                panelValue.update([{
+                    text: entry.error ? (needsUser ? '?' : '…') : '--',
+                    color: needsUser && colors ? 'red' : null,
+                }], 255);
             }
             this._sections[service].update(entry, now);
         }
 
         let shown = 0;
         for (const service of SERVICES) {
-            const visibleHere = this._panelValues[service].visible;
+            const visibleHere = this._panelValues[service].actor.visible;
+            this._panelSeparators[service].text = labelled ? ' ' : '/';
             this._panelSeparators[service].visible = visibleHere && shown > 0;
             this._sections[service].dividerVisible = visibleHere && shown > 0;
             if (visibleHere)

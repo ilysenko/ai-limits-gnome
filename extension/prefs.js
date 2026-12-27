@@ -19,6 +19,7 @@ const WINDOW_CHOICES = [
     ['session', '5-hour window'],
     ['weekly', 'Weekly window'],
     ['lowest', 'Whichever has less left'],
+    ['both', 'Both (5-hour/weekly)'],
 ];
 const VALUE_CHOICES = [
     ['remaining', 'Percent left'],
@@ -120,7 +121,7 @@ export default class AiLimitsPreferences extends ExtensionPreferences {
 
         const panel = new Adw.PreferencesGroup({
             title: 'Panel',
-            description: 'The panel shows "Codex / Claude / Antigravity" as percentages of the chosen window.',
+            description: 'The panel shows "Codex / Claude / Antigravity" as percentages of the chosen window. With both windows it reads "C:41/18 A:18/69" (Cx is Codex).',
         });
         panel.add(comboRow(settings, 'codex-panel-window', 'Codex number', 'Which Codex limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'claude-panel-window', 'Claude number', 'Which Claude limit the panel number reflects', WINDOW_CHOICES));

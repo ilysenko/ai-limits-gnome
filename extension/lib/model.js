@@ -263,6 +263,19 @@ export function pickPanelWindow(usage, mode) {
     return null;
 }
 
+/**
+ * The windows the panel shows for a service, in display order. 'both' always
+ * yields [session, weekly], with null for one the plan does not have, so each
+ * number keeps its place. Returns null when the service has no windows.
+ */
+export function panelWindows(usage, mode) {
+    if (mode === 'both')
+        return usage?.session || usage?.weekly ? [usage.session, usage.weekly] : null;
+
+    const pick = pickPanelWindow(usage, mode);
+    return pick ? [pick.window] : null;
+}
+
 export function colorFor(remainingPct) {
     if (remainingPct < 20)
         return 'red';

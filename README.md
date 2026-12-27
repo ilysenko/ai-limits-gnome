@@ -6,7 +6,8 @@ windows, their reset times, model-specific limits and credits.
 
 The panel reads `72 / 40`: Codex first, then Claude, each a percentage of the
 window you choose (left or used, your pick). Turn on Antigravity and it becomes
-a third number, `72 / 40 / 85`. The popup and the settings:
+a third number, `72 / 40 / 85`. A service can also show both windows at once,
+5-hour then weekly: `C:59/82 A:82/31`. The popup and the settings:
 
 | Popup | Settings |
 |:---:|:---:|
@@ -118,7 +119,7 @@ CLAUDE_CONFIG_DIR=$HOME/.claude-work claude auth login
 
 | Setting | Meaning |
 |---|---|
-| Codex number / Claude number / Antigravity number | Which window the panel number reflects: the 5-hour window, the weekly window, or whichever has less left. |
+| Codex number / Claude number / Antigravity number | Which window the panel number reflects: the 5-hour window, the weekly window, whichever has less left, or both. With both, the services are labelled `Cx:` (Codex), `C:` (Claude) and `A:` (Antigravity), e.g. `C:59/82 A:82/31`; a window your plan does not have shows as `–`. |
 | Panel value | Percent left (default) or percent used. The popup always shows percent used, like the official usage pages. |
 | Color the numbers | Green above 50 % left, yellow from 20 %, red below. |
 | Show Codex / Show Claude / Show Antigravity | Hide a service you do not use. Antigravity is off by default, because reading its quota runs the CLI. |
