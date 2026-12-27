@@ -25,6 +25,10 @@ const VALUE_CHOICES = [
     ['remaining', 'Percent left'],
     ['used', 'Percent used'],
 ];
+const COLOR_CHOICES = [
+    ['level', 'Percent left'],
+    ['pace', 'Pace'],
+];
 
 function comboRow(settings, key, title, subtitle, choices) {
     const row = new Adw.ComboRow({
@@ -127,7 +131,9 @@ export default class AiLimitsPreferences extends ExtensionPreferences {
         panel.add(comboRow(settings, 'claude-panel-window', 'Claude number', 'Which Claude limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'antigravity-panel-window', 'Antigravity number', 'Which Antigravity limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'panel-value', 'Panel value', 'The popup always shows percent used', VALUE_CHOICES));
-        panel.add(switchRow(settings, 'color-thresholds', 'Color the numbers', 'Green above 50% left, yellow from 20%, red below'));
+        panel.add(switchRow(settings, 'color-thresholds', 'Color the numbers', 'In the panel; the popup is always colored'));
+        panel.add(comboRow(settings, 'color-mode', 'Color based on',
+            'Percent left, or whether the limit lasts until its reset at the current pace', COLOR_CHOICES));
         panel.add(switchRow(settings, 'show-codex', 'Show Codex', null));
         panel.add(switchRow(settings, 'show-claude', 'Show Claude', null));
         panel.add(switchRow(settings, 'show-antigravity', 'Show Antigravity',

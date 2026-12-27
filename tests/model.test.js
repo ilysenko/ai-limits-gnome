@@ -9,6 +9,8 @@ import {
     normalizeCodex,
     panelWindows,
     pickPanelWindow,
+    projectedUsedPct,
+    windowColor,
 } from '../extension/lib/model.js';
 
 let failures = 0;
@@ -97,6 +99,23 @@ check(panelWindows(null, 'session') === null, 'single mode without usage -> null
 
 // Helpers
 check(colorFor(50) === 'green' && colorFor(49.9) === 'yellow' && colorFor(19) === 'red', 'color thresholds');
+
+// Pace colors: [window hours, % left, hours to reset, expected color].
+const HOUR = 3_600_000;
+const at = Date.now();
+const paceWindow = (hours, left, toReset) =>
+    ({usedPct: 100 - left, remainingPct: left, resetsAt: at + toReset * HOUR, windowSeconds: hours * 3600});
+for (const [hours, left, toReset, expected] of [
+    [168, 20, 1, 'green'], [168, 50, 144, 'red'], [168, 45, 72, 'green'], [168, 40, 72, 'yellow'],
+    [5, 20, 0.25, 'green'], [5, 50, 4, 'red'], [5, 50, 2.25, 'green'], [5, 45, 2.5, 'yellow'],
+    [5, 95, 4.9, 'green'], [5, 80, 4.9, 'red'],
+    [5, 4, 0.05, 'yellow'], [5, 0, 0.05, 'red'], [168, 100, 168, 'green'],
+])
+    check(windowColor(paceWindow(hours, left, toReset), 'pace', at) === expected, `pace: ${left}% left of ${hours}h, reset in ${toReset}h -> ${expected}`);
+check(windowColor(paceWindow(168, 20, 1), 'level', at) === 'yellow', 'level mode ignores the reset time');
+check(projectedUsedPct(paceWindow(5, 50, 2.5), at) === 100, 'half used at half time -> 100% at the reset');
+for (const patch of [{resetsAt: null}, {windowSeconds: null}, {resetsAt: at - 1}])
+    check(windowColor({...paceWindow(168, 50, 144), ...patch}, 'pace', at) === 'green', 'pace falls back to the level');
 check(formatDuration(45_000) === '45s', 'duration seconds');
 check(formatDuration(8 * 60_000) === '8m', 'duration minutes');
 check(formatDuration((2 * 3600 + 15 * 60) * 1000) === '2h 15m', 'duration hours');

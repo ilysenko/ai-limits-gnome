@@ -14,7 +14,7 @@ import {ClaudeProvider} from './lib/claude.js';
 import {AntigravityProvider} from './lib/antigravity.js';
 import {ProviderError} from './lib/provider.js';
 import {resolveClaudeCredentialsPath, resolveCodexAuthPath} from './lib/auth.js';
-import {colorFor, formatAgo, formatClock, formatPlan, formatReset, panelWindows} from './lib/model.js';
+import {formatAgo, formatClock, formatPlan, formatReset, panelWindows, windowColor} from './lib/model.js';
 
 // St.BoxLayout gained `orientation` in GNOME 48; 46 and 47 only know `vertical`.
 const VERTICAL = 'orientation' in St.BoxLayout.prototype
@@ -126,14 +126,14 @@ class WindowRow {
     }
 
     /** The popup always reads like the official usage page: bar and number show what is used. */
-    update(window, now) {
+    update(window, now, colorMode) {
         if (!window) {
             this.actor.hide();
             return;
         }
         this.actor.show();
 
-        const color = colorFor(window.remainingPct);
+        const color = windowColor(window, colorMode, now);
         this._fill.style = `width: ${Math.round(TRACK_WIDTH * window.usedPct / 100)}px;`;
         setColorClass(this._fill, BG_PREFIX, color);
         this._pct.text = `${Math.round(window.usedPct)}% used`;
@@ -189,19 +189,19 @@ class ServiceSection {
         body.add_child(this._message);
     }
 
-    update(entry, now) {
+    update(entry, now, colorMode) {
         const {usage, error} = entry;
         this._plan.text = usage ? formatPlan(usage.plan) : '';
         // Antigravity reports equal groups, each shown as a block of its own
         // instead of the main pair of rows.
         const groups = usage?.groups ?? null;
-        this._rows.session.update(groups ? null : usage?.session ?? null, now);
-        this._rows.weekly.update(groups ? null : usage?.weekly ?? null, now);
+        this._rows.session.update(groups ? null : usage?.session ?? null, now, colorMode);
+        this._rows.weekly.update(groups ? null : usage?.weekly ?? null, now, colorMode);
 
         this._clearDetails();
         if (groups) {
             for (const group of groups)
-                this._addExtra(group, now);
+                this._addExtra(group, now, colorMode);
             if (groups.length === 0)
                 this._addDetail('No quota reported', 'ai-limits-note');
         } else if (usage) {
@@ -212,7 +212,7 @@ class ServiceSection {
         }
         if (usage) {
             for (const item of usage.extra)
-                this._addExtra(item, now);
+                this._addExtra(item, now, colorMode);
             for (const note of usage.notes)
                 this._addDetail(note, 'ai-limits-note');
         }
@@ -263,7 +263,7 @@ class ServiceSection {
     }
 
     /** A model-specific limit: its name, then the same rows as the main windows. */
-    _addExtra(item, now) {
+    _addExtra(item, now, colorMode) {
         this._details.add_child(new St.Label({text: item.label, style_class: 'ai-limits-extra-name'}));
         if (item.models?.length > 0)
             this._addDetail(item.models.join(' · '), 'ai-limits-models');
@@ -271,7 +271,7 @@ class ServiceSection {
             if (!item[kind])
                 continue;
             const row = new WindowRow(WINDOW_TITLES[kind]);
-            row.update(item[kind], now);
+            row.update(item[kind], now, colorMode);
             this._details.add_child(row.actor);
             this._extraRows.push(row);
         }
@@ -364,6 +364,7 @@ class Indicator {
         const now = Date.now();
         const valueMode = this._settings.get_string('panel-value');
         const colors = this._settings.get_boolean('color-thresholds');
+        const colorMode = this._settings.get_string('color-mode');
 
         // "41/18 / 18/69" would be unreadable, so once any service shows both
         // windows they are all labelled and set apart by a space instead.
@@ -385,7 +386,7 @@ class Indicator {
                 // Keep the last known number through transient errors, just dimmed.
                 panelValue.update(windows.map(window => window ? {
                     text: `${Math.round(valueMode === 'used' ? window.usedPct : window.remainingPct)}`,
-                    color: colors ? colorFor(window.remainingPct) : null,
+                    color: colors ? windowColor(window, colorMode, now) : null,
                 } : {text: '–', color: null}), entry.error ? STALE_OPACITY : 255);
             } else {
                 // '?' needs the user (sign in, fix the path); '…' will sort itself out (rate limit, network).
@@ -395,7 +396,7 @@ class Indicator {
                     color: needsUser && colors ? 'red' : null,
                 }], 255);
             }
-            this._sections[service].update(entry, now);
+            this._sections[service].update(entry, now, colorMode);
         }
 
         let shown = 0;
@@ -510,6 +511,7 @@ export default class AiLimitsExtension extends Extension {
             this._settings.connect('changed::claude-panel-window', rerender),
             this._settings.connect('changed::panel-value', rerender),
             this._settings.connect('changed::color-thresholds', rerender),
+            this._settings.connect('changed::color-mode', rerender),
         ];
 
         this.refresh({force: true});
