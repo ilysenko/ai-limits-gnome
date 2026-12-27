@@ -14,7 +14,7 @@ import {ClaudeProvider} from './lib/claude.js';
 import {AntigravityProvider} from './lib/antigravity.js';
 import {ProviderError} from './lib/provider.js';
 import {resolveClaudeCredentialsPath, resolveCodexAuthPath} from './lib/auth.js';
-import {formatAgo, formatClock, formatPlan, formatReset, panelWindows, windowColor} from './lib/model.js';
+import {elapsedFraction, formatAgo, formatClock, formatPlan, formatReset, panelWindows, windowColor} from './lib/model.js';
 
 // St.BoxLayout gained `orientation` in GNOME 48; 46 and 47 only know `vertical`.
 const VERTICAL = 'orientation' in St.BoxLayout.prototype
@@ -30,6 +30,8 @@ const PANEL_PREFIX = 'ai-limits-';     // bright, for the dark top bar
 const POPUP_PREFIX = 'ai-limits-pct-'; // darker, readable on a light popup
 const BG_PREFIX = 'ai-limits-bg-';
 const TRACK_WIDTH = 110; // keep in sync with .ai-limits-track in stylesheet.css
+const MARKER_WIDTH = 2; // keep in sync with .ai-limits-marker in stylesheet.css
+const MARKER_OVERHANG = 3; // above and below the track; (marker height - track height) / 2
 const MIN_MANUAL_GAP_MS = 5000;
 const STALE_OPACITY = 150;
 const MAX_BACKOFF_SECONDS = 1800;
@@ -116,6 +118,9 @@ class WindowRow {
         this._track = new St.Widget({style_class: 'ai-limits-track', y_align: Clutter.ActorAlign.CENTER});
         this._fill = new St.Widget({style_class: 'ai-limits-fill'});
         this._track.add_child(this._fill);
+        // How much of the window has passed: a fill beyond it is ahead of an even pace.
+        this._marker = new St.Widget({style_class: 'ai-limits-marker'});
+        this._track.add_child(this._marker);
         this._pct = new St.Label({style_class: 'ai-limits-row-pct', y_align: Clutter.ActorAlign.CENTER});
         this._reset = new St.Label({style_class: 'ai-limits-row-reset', y_align: Clutter.ActorAlign.CENTER});
 
@@ -136,14 +141,28 @@ class WindowRow {
         const color = windowColor(window, colorMode, now);
         this._fill.style = `width: ${Math.round(TRACK_WIDTH * window.usedPct / 100)}px;`;
         setColorClass(this._fill, BG_PREFIX, color);
+        this._updateMarker(elapsedFraction(window, now));
         this._pct.text = `${Math.round(window.usedPct)}% used`;
         setColorClass(this._pct, POPUP_PREFIX, color);
         this._reset.text = formatReset(window, now);
     }
 
+    _updateMarker(elapsed) {
+        this._marker.visible = elapsed !== null;
+        if (elapsed === null)
+            return;
+        // Positions are in physical pixels, unlike the sizes in the stylesheet.
+        const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
+        this._marker.set_position(
+            Math.round((TRACK_WIDTH - MARKER_WIDTH) * elapsed) * scaleFactor,
+            -MARKER_OVERHANG * scaleFactor);
+    }
+
     destroy() {
         this._fill.destroy();
         this._fill = null;
+        this._marker.destroy();
+        this._marker = null;
         this._track.destroy();
         this._track = null;
         this._name.destroy();

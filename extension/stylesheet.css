@@ -66,6 +66,13 @@
     border-radius: 4px;
 }
 
+.ai-limits-marker {
+    width: 2px;
+    height: 13px;
+    border-radius: 1px;
+    background-color: #3584e4;
+}
+
 .ai-limits-pct-green { color: #26a269; }
 .ai-limits-pct-yellow { color: #c98a00; }
 .ai-limits-pct-red { color: #c01c28; }

@@ -289,19 +289,26 @@ export function colorFor(remainingPct) {
     return 'green';
 }
 
+/** How much of the window has passed, 0 to 1. Null when that is unknown or the reset has passed. */
+export function elapsedFraction(window, now = Date.now()) {
+    const {resetsAt, windowSeconds} = window;
+    if (resetsAt === null || !windowSeconds || resetsAt <= now)
+        return null;
+    return Math.max(0, 1 - (resetsAt - now) / (windowSeconds * 1000));
+}
+
 /**
  * How much of the limit will be used by the reset if usage goes on at the
  * window's average pace so far; over 100 means it runs out early. Returns null
  * when the reset time or the window length is unknown, or the reset has passed.
  */
 export function projectedUsedPct(window, now = Date.now()) {
-    const {usedPct, resetsAt, windowSeconds} = window;
-    if (resetsAt === null || !windowSeconds || resetsAt <= now)
+    const elapsed = elapsedFraction(window, now);
+    if (elapsed === null)
         return null;
 
-    const elapsed = 1 - (resetsAt - now) / (windowSeconds * 1000);
     // A few percent used in the first minutes says nothing about the pace yet.
-    return usedPct / Math.max(elapsed, MIN_ELAPSED);
+    return window.usedPct / Math.max(elapsed, MIN_ELAPSED);
 }
 
 /** The color of a window: by what is left ('level'), or by whether that lasts until the reset ('pace'). */

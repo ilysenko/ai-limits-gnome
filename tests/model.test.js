@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 
 import {
     colorFor,
+    elapsedFraction,
     formatDuration,
     formatReset,
     normalizeAntigravity,
@@ -114,6 +115,10 @@ for (const [hours, left, toReset, expected] of [
     check(windowColor(paceWindow(hours, left, toReset), 'pace', at) === expected, `pace: ${left}% left of ${hours}h, reset in ${toReset}h -> ${expected}`);
 check(windowColor(paceWindow(168, 20, 1), 'level', at) === 'yellow', 'level mode ignores the reset time');
 check(projectedUsedPct(paceWindow(5, 50, 2.5), at) === 100, 'half used at half time -> 100% at the reset');
+check(elapsedFraction(paceWindow(168, 50, 42), at) === 0.75, 'elapsed: three quarters of the week');
+check(elapsedFraction(paceWindow(5, 50, 6), at) === 0, 'elapsed never goes below zero');
+check(elapsedFraction({...paceWindow(5, 50, 1), resetsAt: at - 1}, at) === null &&
+    elapsedFraction({...paceWindow(5, 50, 1), windowSeconds: null}, at) === null, 'elapsed unknown -> null');
 for (const patch of [{resetsAt: null}, {windowSeconds: null}, {resetsAt: at - 1}])
     check(windowColor({...paceWindow(168, 50, 144), ...patch}, 'pace', at) === 'green', 'pace falls back to the level');
 check(formatDuration(45_000) === '45s', 'duration seconds');

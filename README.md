@@ -2,7 +2,9 @@
 
 A GNOME Shell extension that shows how much of your **Codex**, **Claude** and
 **Antigravity** (Gemini) usage limits is left, right in the top bar. Click it for the 5-hour and weekly
-windows, their reset times, model-specific limits and credits.
+windows, their reset times, model-specific limits and credits. A thin line on
+each bar marks how much of the window has passed, so a bar that reaches beyond
+it is being used up faster than an even pace.
 
 The panel reads `72 / 40`: Codex first, then Claude, each a percentage of the
 window you choose (left or used, your pick). Turn on Antigravity and it becomes
