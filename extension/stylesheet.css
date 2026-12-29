@@ -7,6 +7,11 @@
     font-weight: bold;
 }
 
+.ai-limits-panel-icon {
+    icon-size: 16px;
+    margin-right: 3px;
+}
+
 .ai-limits-green { color: #57e389; }
 .ai-limits-yellow { color: #f8e45c; }
 .ai-limits-red { color: #ff7b63; }
@@ -29,6 +34,10 @@
 
 .ai-limits-service-header {
     spacing: 8px;
+}
+
+.ai-limits-service-icon {
+    icon-size: 18px;
 }
 
 .ai-limits-service-name {

@@ -1,4 +1,5 @@
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
@@ -25,6 +26,9 @@ const SERVICES = ['codex', 'claude', 'antigravity'];
 const SERVICE_TITLES = {codex: 'Codex', claude: 'Claude', antigravity: 'Antigravity'};
 // Shown in the panel once a service displays both of its windows.
 const PANEL_LABELS = {codex: 'Cx:', claude: 'C:', antigravity: 'A:'};
+// Icon files per 'panel-label-style'; 'letters' has none. Only files named
+// "-symbolic" are recolored by St to match the text around them.
+const ICON_SUFFIXES = {mono: '-mono-symbolic.svg', gnome: '-gnome-symbolic.svg', color: '-color.svg'};
 const COLORS = ['green', 'yellow', 'red'];
 const PANEL_PREFIX = 'ai-limits-';     // bright, for the dark top bar
 const POPUP_PREFIX = 'ai-limits-pct-'; // darker, readable on a light popup
@@ -57,10 +61,20 @@ function setColorClass(actor, prefix, color) {
         actor.add_style_class_name(prefix + color);
 }
 
-/** One service in the panel: "41", or "C:41/18" when both windows are shown. */
+/** The service's icon in the given style, or null when the style uses letters. */
+function serviceIcon(extension, service, style) {
+    const suffix = ICON_SUFFIXES[style];
+    if (!suffix)
+        return null;
+    return new Gio.FileIcon({file: extension.dir.resolve_relative_path(`icons/${service}${suffix}`)});
+}
+
+/** One service in the panel: "41", or "C:41/18" when both windows are shown; an icon can replace "C:". */
 class PanelValue {
     constructor(label) {
         this.actor = new St.BoxLayout({style_class: 'ai-limits-panel'});
+        this._icon = new St.Icon({style_class: 'ai-limits-panel-icon', y_align: Clutter.ActorAlign.CENTER, visible: false});
+        this.actor.add_child(this._icon);
         this._label = this._addLabel(label);
         this._first = this._addLabel('--', 'ai-limits-panel-value');
         this._slash = this._addLabel('/');
@@ -71,6 +85,13 @@ class PanelValue {
 
     set labelVisible(visible) {
         this._label.visible = visible;
+    }
+
+    /** gicon: null hides the icon. */
+    setIcon(gicon) {
+        this._icon.visible = gicon !== null;
+        if (gicon)
+            this._icon.gicon = gicon;
     }
 
     /** values: one or two of {text, color}. */
@@ -96,6 +117,8 @@ class PanelValue {
     }
 
     destroy() {
+        this._icon.destroy();
+        this._icon = null;
         this._label.destroy();
         this._label = null;
         this._first.destroy();
@@ -186,6 +209,8 @@ class ServiceSection {
         this.actor.add_child(this._divider);
 
         const header = new St.BoxLayout({style_class: 'ai-limits-service-header', x_expand: true});
+        this._icon = new St.Icon({style_class: 'ai-limits-service-icon', y_align: Clutter.ActorAlign.CENTER, visible: false});
+        header.add_child(this._icon);
         this._plan = new St.Label({style_class: 'ai-limits-service-plan', y_align: Clutter.ActorAlign.CENTER});
         header.add_child(new St.Label({text: title, style_class: 'ai-limits-service-name', y_align: Clutter.ActorAlign.CENTER}));
         header.add_child(this._plan);
@@ -247,6 +272,13 @@ class ServiceSection {
         }
     }
 
+    /** gicon: null hides the icon. */
+    setIcon(gicon) {
+        this._icon.visible = gicon !== null;
+        if (gicon)
+            this._icon.gicon = gicon;
+    }
+
     set dividerVisible(visible) {
         this._divider.visible = visible;
     }
@@ -265,6 +297,8 @@ class ServiceSection {
         this._rows = null;
         this._divider.destroy();
         this._divider = null;
+        this._icon.destroy();
+        this._icon = null;
         this._plan.destroy();
         this._plan = null;
         this._details.destroy();
@@ -323,6 +357,7 @@ class Indicator {
         this.button.add_child(this._panelBox);
 
         this._buildMenu();
+        this.updateIcons();
 
         this._openStateId = this.button.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
@@ -371,6 +406,17 @@ class Indicator {
         menu.addMenuItem(prefs);
     }
 
+    /** Apply the label style; separate from _render() so the icons are not reloaded on every tick. */
+    updateIcons() {
+        const style = this._settings.get_string('panel-label-style');
+        for (const service of SERVICES) {
+            const gicon = serviceIcon(this._extension, service, style);
+            this._panelValues[service].setIcon(gicon);
+            this._sections[service].setIcon(gicon);
+        }
+        this._render();
+    }
+
     update(state) {
         this._state = state;
         this._render();
@@ -387,7 +433,10 @@ class Indicator {
 
         // "41/18 / 18/69" would be unreadable, so once any service shows both
         // windows they are all labelled and set apart by a space instead.
-        const labelled = SERVICES.some(service => this._settings.get_boolean(SHOW_SETTINGS[service]) &&
+        // Icons label every service, whichever windows are shown.
+        const icons = this._settings.get_string('panel-label-style') in ICON_SUFFIXES;
+        const labelled = !icons && SERVICES.some(service =>
+            this._settings.get_boolean(SHOW_SETTINGS[service]) &&
             this._settings.get_string(PANEL_MODE_SETTINGS[service]) === 'both');
 
         for (const service of SERVICES) {
@@ -421,7 +470,7 @@ class Indicator {
         let shown = 0;
         for (const service of SERVICES) {
             const visibleHere = this._panelValues[service].actor.visible;
-            this._panelSeparators[service].text = labelled ? ' ' : '/';
+            this._panelSeparators[service].text = icons ? '  ' : labelled ? ' ' : '/';
             this._panelSeparators[service].visible = visibleHere && shown > 0;
             this._sections[service].dividerVisible = visibleHere && shown > 0;
             if (visibleHere)
@@ -528,6 +577,7 @@ export default class AiLimitsExtension extends Extension {
             this._settings.connect('changed::show-claude', refetch),
             this._settings.connect('changed::codex-panel-window', rerender),
             this._settings.connect('changed::claude-panel-window', rerender),
+            this._settings.connect('changed::panel-label-style', () => this._indicator?.updateIcons()),
             this._settings.connect('changed::panel-value', rerender),
             this._settings.connect('changed::color-thresholds', rerender),
             this._settings.connect('changed::color-mode', rerender),

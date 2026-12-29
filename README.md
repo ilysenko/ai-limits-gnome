@@ -122,6 +122,7 @@ CLAUDE_CONFIG_DIR=$HOME/.claude-work claude auth login
 | Setting | Meaning |
 |---|---|
 | Codex number / Claude number / Antigravity number | Which window the panel number reflects: the 5-hour window, the weekly window, whichever has less left, or both. With both, the services are labelled `Cx:` (Codex), `C:` (Claude) and `A:` (Antigravity), e.g. `C:59/82 A:82/31`; a window your plan does not have shows as `–`. |
+| Service labels | *Letters* (default): `Cx:`, `C:` and `A:`, only when a service shows both windows. Or logos, always shown in the panel and the popup: in a single color that matches the panel, redrawn in the GNOME symbolic style, or in their original colors. |
 | Panel value | Percent left (default) or percent used. The popup always shows percent used, like the official usage pages. |
 | Color the numbers | Color the panel numbers. The popup is always colored. |
 | Color based on | *Percent left* (default): green above 50 % left, yellow from 20 %, red below. *Pace*: green when the limit lasts until its reset at the average pace so far, yellow when it would run out shortly before, red when it would run out before 80 % of the window has passed. So 20 % left an hour before the weekly reset is green, and 50 % left with six days to go is red. |
@@ -210,6 +211,7 @@ Layout:
 extension/            what gets packaged
   extension.js        panel button, popup, refresh scheduling
   prefs.js            settings window (libadwaita)
+  icons/              service logos, one file per style
   lib/codex.js        Codex login file → usage
   lib/claude.js       Claude login file → usage
   lib/antigravity.js  Antigravity CLI → usage

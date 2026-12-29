@@ -58,6 +58,17 @@
       <summary>Claude window shown in the panel</summary>
       <description>Which Claude limit the panel number reflects: the 5-hour window, the weekly window, whichever has the least left, or both.</description>
     </key>
+    <key name="panel-label-style" type="s">
+      <choices>
+        <choice value="letters"/>
+        <choice value="mono"/>
+        <choice value="gnome"/>
+        <choice value="color"/>
+      </choices>
+      <default>'letters'</default>
+      <summary>How services are labelled</summary>
+      <description>"letters": Cx:, C: and A:, only when a service shows both windows. "mono": the logos in the panel's text color. "gnome": the logos redrawn as GNOME symbolic icons. "color": the original color logos. Logos are always shown, in the panel and in the popup.</description>
+    </key>
     <key name="panel-value" type="s">
       <choices>
         <choice value="remaining"/>

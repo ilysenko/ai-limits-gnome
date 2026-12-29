@@ -21,6 +21,12 @@ const WINDOW_CHOICES = [
     ['lowest', 'Whichever has less left'],
     ['both', 'Both (5-hour/weekly)'],
 ];
+const LABEL_CHOICES = [
+    ['letters', 'Letters'],
+    ['mono', 'Logos, single color'],
+    ['gnome', 'Logos, GNOME style'],
+    ['color', 'Logos, original colors'],
+];
 const VALUE_CHOICES = [
     ['remaining', 'Percent left'],
     ['used', 'Percent used'],
@@ -125,8 +131,10 @@ export default class AiLimitsPreferences extends ExtensionPreferences {
 
         const panel = new Adw.PreferencesGroup({
             title: 'Panel',
-            description: 'The panel shows "Codex / Claude / Antigravity" as percentages of the chosen window. With both windows it reads "C:41/18 A:18/69" (Cx is Codex).',
+            description: 'The panel shows "Codex / Claude / Antigravity" as percentages of the chosen window. With both windows it reads "C:41/18 A:18/69" (Cx is Codex), or shows logos instead of the letters.',
         });
+        panel.add(comboRow(settings, 'panel-label-style', 'Service labels',
+            'Letters appear only when a service shows both windows; logos are always shown, also in the popup', LABEL_CHOICES));
         panel.add(comboRow(settings, 'codex-panel-window', 'Codex number', 'Which Codex limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'claude-panel-window', 'Claude number', 'Which Claude limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'antigravity-panel-window', 'Antigravity number', 'Which Antigravity limit the panel number reflects', WINDOW_CHOICES));
