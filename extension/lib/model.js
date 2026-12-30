@@ -5,8 +5,8 @@ const FIVE_HOURS = 5 * 3600;
 const ONE_WEEK = 7 * 24 * 3600;
 
 // Pace colors: projected use at the reset, in percent of the limit.
-const PACE_YELLOW = 100;
-const PACE_RED = 125; // runs out before 80% of the window has passed
+const PACE_YELLOW = 80; // lasts, but without much to spare
+const PACE_RED = 100; // runs out before the reset
 const MIN_ELAPSED = 0.1; // of the window: 30 minutes of 5 hours, 17 hours of a week
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -319,7 +319,7 @@ export function windowColor(window, mode, now = Date.now()) {
 
     if (window.remainingPct <= 0 || projected > PACE_RED)
         return 'red';
-    if (window.remainingPct < 5 || projected > PACE_YELLOW)
+    if (projected > PACE_YELLOW)
         return 'yellow';
     return 'green';
 }

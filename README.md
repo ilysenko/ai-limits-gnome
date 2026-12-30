@@ -125,7 +125,7 @@ CLAUDE_CONFIG_DIR=$HOME/.claude-work claude auth login
 | Service labels | *Letters* (default): `Cx:`, `C:` and `A:`, only when a service shows both windows. Or logos, always shown in the panel and the popup: in a single color that matches the panel, redrawn in the GNOME symbolic style, or in their original colors. |
 | Panel value | Percent left (default) or percent used. The popup always shows percent used, like the official usage pages. |
 | Color the numbers | Color the panel numbers. The popup is always colored. |
-| Color based on | *Percent left* (default): green above 50 % left, yellow from 20 %, red below. *Pace*: green when the limit lasts until its reset at the average pace so far, yellow when it would run out shortly before, red when it would run out before 80 % of the window has passed. So 20 % left an hour before the weekly reset is green, and 50 % left with six days to go is red. |
+| Color based on | *Percent left* (default): green above 50 % left, yellow from 20 %, red below. *Pace*: the average pace so far is projected to the reset. Green when at most 80 % of the limit would be used by then, yellow up to 100 %, red when it would run out before the reset. So 30 % left an hour before the weekly reset is green, and 50 % left with six days to go is red. |
 | Show Codex / Show Claude / Show Antigravity | Hide a service you do not use. Antigravity is off by default, because reading its quota runs the CLI. |
 | Refresh interval | Seconds between automatic updates (default 60). Opening the popup always fetches fresh data. |
 | Claude refresh interval | Claude's usage endpoint rate-limits frequent polling, so Claude is asked at most this often (default 180). *Refresh now* always asks immediately. |
