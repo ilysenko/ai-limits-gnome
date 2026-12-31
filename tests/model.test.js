@@ -109,8 +109,8 @@ const paceWindow = (hours, left, toReset) =>
 for (const [hours, left, toReset, expected] of [
     [168, 30, 1, 'green'], [168, 50, 144, 'red'], [168, 45, 72, 'yellow'], [168, 40, 72, 'red'],
     [168, 54, 68, 'green'], [168, 45, 96, 'red'], [5, 1, 0.85, 'red'],
-    [5, 20, 0.25, 'yellow'], [5, 50, 4, 'red'], [5, 50, 2.25, 'yellow'], [5, 45, 2.5, 'red'],
-    [5, 60, 2.5, 'green'], [5, 50, 2.5, 'yellow'], // exactly 80% and 100%
+    [5, 20, 0.25, 'green'], [5, 50, 4, 'red'], [5, 50, 2.25, 'yellow'], [5, 45, 2.5, 'red'],
+    [5, 55, 2.5, 'green'], [5, 50, 2.5, 'yellow'], // exactly 90% and 100%
     [5, 95, 4.9, 'green'], [5, 80, 4.9, 'red'],
     [5, 4, 0.05, 'yellow'], [5, 0, 0.05, 'red'], [168, 100, 168, 'green'],
 ])

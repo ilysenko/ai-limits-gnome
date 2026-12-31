@@ -98,7 +98,7 @@
       </choices>
       <default>'level'</default>
       <summary>What the colors are based on</summary>
-      <description>"level": green above 50% left, yellow between 20% and 50%, red below 20%. "pace": the average pace so far is projected to the reset: green when at most 80% of the limit would be used, yellow up to 100%, red when it would run out before the reset.</description>
+      <description>"level": green above 50% left, yellow between 20% and 50%, red below 20%. "pace": the average pace so far is projected to the reset: green when at most 90% of the limit would be used, yellow up to 100%, red when it would run out before the reset.</description>
     </key>
     <key name="auto-refresh-tokens" type="b">
       <default>true</default>
