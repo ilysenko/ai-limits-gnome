@@ -4,6 +4,11 @@ const SESSION_MAX_SECONDS = 24 * 3600;
 const FIVE_HOURS = 5 * 3600;
 const ONE_WEEK = 7 * 24 * 3600;
 
+// Pace colors: projected use at the reset, in percent of the limit.
+const PACE_YELLOW = 90; // lasts, but without much to spare
+const PACE_RED = 100; // runs out before the reset
+const MIN_ELAPSED = 0.1; // of the window: 30 minutes of 5 hours, 17 hours of a week
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const asNumber = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const asText = value => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -263,10 +268,58 @@ export function pickPanelWindow(usage, mode) {
     return null;
 }
 
+/**
+ * The windows the panel shows for a service, in display order. 'both' always
+ * yields [session, weekly], with null for one the plan does not have, so each
+ * number keeps its place. Returns null when the service has no windows.
+ */
+export function panelWindows(usage, mode) {
+    if (mode === 'both')
+        return usage?.session || usage?.weekly ? [usage.session, usage.weekly] : null;
+
+    const pick = pickPanelWindow(usage, mode);
+    return pick ? [pick.window] : null;
+}
+
 export function colorFor(remainingPct) {
     if (remainingPct < 20)
         return 'red';
     if (remainingPct < 50)
+        return 'yellow';
+    return 'green';
+}
+
+/** How much of the window has passed, 0 to 1. Null when that is unknown or the reset has passed. */
+export function elapsedFraction(window, now = Date.now()) {
+    const {resetsAt, windowSeconds} = window;
+    if (resetsAt === null || !windowSeconds || resetsAt <= now)
+        return null;
+    return Math.max(0, 1 - (resetsAt - now) / (windowSeconds * 1000));
+}
+
+/**
+ * How much of the limit will be used by the reset if usage goes on at the
+ * window's average pace so far; over 100 means it runs out early. Returns null
+ * when the reset time or the window length is unknown, or the reset has passed.
+ */
+export function projectedUsedPct(window, now = Date.now()) {
+    const elapsed = elapsedFraction(window, now);
+    if (elapsed === null)
+        return null;
+
+    // A few percent used in the first minutes says nothing about the pace yet.
+    return window.usedPct / Math.max(elapsed, MIN_ELAPSED);
+}
+
+/** The color of a window: by what is left ('level'), or by whether that lasts until the reset ('pace'). */
+export function windowColor(window, mode, now = Date.now()) {
+    const projected = mode === 'pace' ? projectedUsedPct(window, now) : null;
+    if (projected === null)
+        return colorFor(window.remainingPct);
+
+    if (window.remainingPct <= 0 || projected > PACE_RED)
+        return 'red';
+    if (projected > PACE_YELLOW)
         return 'yellow';
     return 'green';
 }

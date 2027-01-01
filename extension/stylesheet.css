@@ -7,6 +7,11 @@
     font-weight: bold;
 }
 
+.ai-limits-panel-icon {
+    icon-size: 16px;
+    margin-right: 3px;
+}
+
 .ai-limits-green { color: #57e389; }
 .ai-limits-yellow { color: #f8e45c; }
 .ai-limits-red { color: #ff7b63; }
@@ -29,6 +34,10 @@
 
 .ai-limits-service-header {
     spacing: 8px;
+}
+
+.ai-limits-service-icon {
+    icon-size: 18px;
 }
 
 .ai-limits-service-name {
@@ -64,6 +73,13 @@
 .ai-limits-fill {
     height: 7px;
     border-radius: 4px;
+}
+
+.ai-limits-marker {
+    width: 2px;
+    height: 13px;
+    border-radius: 1px;
+    background-color: #3584e4;
 }
 
 .ai-limits-pct-green { color: #26a269; }

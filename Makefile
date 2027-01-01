@@ -32,6 +32,7 @@ pack:
 	mkdir -p dist
 	gnome-extensions pack $(SRC) --force \
 		--extra-source=lib \
+		--extra-source=icons \
 		--extra-source=LICENSE \
 		--out-dir=dist
 	@ls -l dist/$(UUID).shell-extension.zip

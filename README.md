@@ -2,11 +2,14 @@
 
 A GNOME Shell extension that shows how much of your **Codex**, **Claude** and
 **Antigravity** (Gemini) usage limits is left, right in the top bar. Click it for the 5-hour and weekly
-windows, their reset times, model-specific limits and credits.
+windows, their reset times, model-specific limits and credits. A thin line on
+each bar marks how much of the window has passed, so a bar that reaches beyond
+it is being used up faster than an even pace.
 
 The panel reads `72 / 40`: Codex first, then Claude, each a percentage of the
 window you choose (left or used, your pick). Turn on Antigravity and it becomes
-a third number, `72 / 40 / 85`. The popup and the settings:
+a third number, `72 / 40 / 85`. A service can also show both windows at once,
+5-hour then weekly: `C:59/82 A:82/31`. The popup and the settings:
 
 | Popup | Settings |
 |:---:|:---:|
@@ -118,9 +121,11 @@ CLAUDE_CONFIG_DIR=$HOME/.claude-work claude auth login
 
 | Setting | Meaning |
 |---|---|
-| Codex number / Claude number / Antigravity number | Which window the panel number reflects: the 5-hour window, the weekly window, or whichever has less left. |
+| Codex number / Claude number / Antigravity number | Which window the panel number reflects: the 5-hour window, the weekly window, whichever has less left, or both. With both, the services are labelled `Cx:` (Codex), `C:` (Claude) and `A:` (Antigravity), e.g. `C:59/82 A:82/31`; a window your plan does not have shows as `–`. |
+| Service labels | *Letters* (default): `Cx:`, `C:` and `A:`, only when a service shows both windows. Or logos, always shown in the panel and the popup: in a single color that matches the panel, redrawn in the GNOME symbolic style, or in their original colors. |
 | Panel value | Percent left (default) or percent used. The popup always shows percent used, like the official usage pages. |
-| Color the numbers | Green above 50 % left, yellow from 20 %, red below. |
+| Color the numbers | Color the panel numbers. The popup is always colored. |
+| Color based on | *Percent left* (default): green above 50 % left, yellow from 20 %, red below. *Pace*: the average pace so far is projected to the reset. Green when at most 90 % of the limit would be used by then, yellow up to 100 %, red when it would run out before the reset. So 30 % left an hour before the weekly reset is green, and 50 % left with six days to go is red. |
 | Show Codex / Show Claude / Show Antigravity | Hide a service you do not use. Antigravity is off by default, because reading its quota runs the CLI. |
 | Refresh interval | Seconds between automatic updates (default 60). Opening the popup always fetches fresh data. |
 | Claude refresh interval | Claude's usage endpoint rate-limits frequent polling, so Claude is asked at most this often (default 180). *Refresh now* always asks immediately. |
@@ -206,6 +211,7 @@ Layout:
 extension/            what gets packaged
   extension.js        panel button, popup, refresh scheduling
   prefs.js            settings window (libadwaita)
+  icons/              service logos, one file per style
   lib/codex.js        Codex login file → usage
   lib/claude.js       Claude login file → usage
   lib/antigravity.js  Antigravity CLI → usage

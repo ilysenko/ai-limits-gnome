@@ -19,10 +19,21 @@ const WINDOW_CHOICES = [
     ['session', '5-hour window'],
     ['weekly', 'Weekly window'],
     ['lowest', 'Whichever has less left'],
+    ['both', 'Both (5-hour/weekly)'],
+];
+const LABEL_CHOICES = [
+    ['letters', 'Letters'],
+    ['mono', 'Logos, single color'],
+    ['gnome', 'Logos, GNOME style'],
+    ['color', 'Logos, original colors'],
 ];
 const VALUE_CHOICES = [
     ['remaining', 'Percent left'],
     ['used', 'Percent used'],
+];
+const COLOR_CHOICES = [
+    ['level', 'Percent left'],
+    ['pace', 'Pace'],
 ];
 
 function comboRow(settings, key, title, subtitle, choices) {
@@ -120,13 +131,17 @@ export default class AiLimitsPreferences extends ExtensionPreferences {
 
         const panel = new Adw.PreferencesGroup({
             title: 'Panel',
-            description: 'The panel shows "Codex / Claude / Antigravity" as percentages of the chosen window.',
+            description: 'The panel shows "Codex / Claude / Antigravity" as percentages of the chosen window. With both windows it reads "C:41/18 A:18/69" (Cx is Codex), or shows logos instead of the letters.',
         });
+        panel.add(comboRow(settings, 'panel-label-style', 'Service labels',
+            'Letters appear only when a service shows both windows; logos are always shown, also in the popup', LABEL_CHOICES));
         panel.add(comboRow(settings, 'codex-panel-window', 'Codex number', 'Which Codex limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'claude-panel-window', 'Claude number', 'Which Claude limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'antigravity-panel-window', 'Antigravity number', 'Which Antigravity limit the panel number reflects', WINDOW_CHOICES));
         panel.add(comboRow(settings, 'panel-value', 'Panel value', 'The popup always shows percent used', VALUE_CHOICES));
-        panel.add(switchRow(settings, 'color-thresholds', 'Color the numbers', 'Green above 50% left, yellow from 20%, red below'));
+        panel.add(switchRow(settings, 'color-thresholds', 'Color the numbers', 'In the panel; the popup is always colored'));
+        panel.add(comboRow(settings, 'color-mode', 'Color based on',
+            'Percent left, or whether the limit lasts until its reset at the current pace', COLOR_CHOICES));
         panel.add(switchRow(settings, 'show-codex', 'Show Codex', null));
         panel.add(switchRow(settings, 'show-claude', 'Show Claude', null));
         panel.add(switchRow(settings, 'show-antigravity', 'Show Antigravity',
